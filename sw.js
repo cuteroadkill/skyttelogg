@@ -8,19 +8,31 @@ const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}|${SCOPE}`;
 const SHELL_FILES = [
   "./index.html",
   "./style.css",
+  "./version.js",
   "./app.js",
   "./config.js",
   "./manifest.json",
+  "./privacy.html",
+  "./CHANGELOG.md",
   "./fonts/ArchivoVariable.woff2",
   "./icons/icon-192.png",
   "./icons/icon-512.png"
 ];
 
+// Hela versionen hämtas på en gång. Misslyckas en fil avbryts installationen
+// och den gamla versionen ligger kvar, så att filer från två versioner aldrig
+// blandas. Versionen i adressen går förbi gamla kopior hos GitHub Pages.
 self.addEventListener("install", event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL_FILES))
-  );
-  self.skipWaiting();
+  event.waitUntil((async () => {
+    const files = await Promise.all(SHELL_FILES.map(async file => {
+      const res = await fetch(`${file}?v=${encodeURIComponent(CACHE_VERSION)}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
+      return [file, res];
+    }));
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(files.map(([file, res]) => cache.put(file, res)));
+    await self.skipWaiting();
+  })());
 });
 
 // Rensar äldre versioner för samma scope. Äldre cachenamn utan scope rensas
@@ -39,37 +51,19 @@ self.addEventListener("activate", event => {
   self.clients.claim();
 });
 
-// Nätverk först, cache som reserv offline. "no-cache" gör att servern alltid
-// tillfrågas (svarar 304 om inget ändrats), så att webbläsarens egen
-// HTTP-cache inte kan servera en gammal fil efter en uppdatering. Anrop
-// till andra ursprung (Google-API:er m.m.) hanteras inte här.
+// Cache först: appen startar lika snabbt utan täckning som med. Allt utanför
+// listan, adresser med frågedel och andra ursprung går direkt till nätet.
+const SHELL_URLS = new Set(SHELL_FILES.map(file => new URL(file, SCOPE).href));
+
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-
-  // Typsnittet ändras aldrig under en version: cache först, så att texten inte
-  // byter utseende vid varje start när nätet är långsamt.
-  if (url.pathname.includes("/fonts/")) {
-    event.respondWith(
-      caches.open(CACHE_NAME)
-        .then(cache => cache.match(event.request))
-        .then(hit => hit || fetch(event.request))
-    );
-    return;
-  }
-
+  url.hash = "";
+  const key = url.href === SCOPE ? new URL("./index.html", SCOPE).href : url.href;
+  if (!SHELL_URLS.has(key)) return;
   event.respondWith(
-    fetch(event.request, { cache: "no-cache" })
-      .then(response => {
-        // Cacha bara lyckade svar, så att ett felsvar aldrig ersätter en
-        // fungerande fil.
-        if (response.ok) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request))
+    caches.open(CACHE_NAME)
+      .then(cache => cache.match(key))
+      .then(hit => hit || fetch(event.request))
   );
 });
