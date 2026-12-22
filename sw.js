@@ -11,6 +11,7 @@ const SHELL_FILES = [
   "./app.js",
   "./config.js",
   "./manifest.json",
+  "./fonts/ArchivoVariable.woff2",
   "./icons/icon-192.png",
   "./icons/icon-512.png"
 ];
@@ -46,6 +47,17 @@ self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Typsnittet ändras aldrig under en version: cache först, så att texten inte
+  // byter utseende vid varje start när nätet är långsamt.
+  if (url.pathname.includes("/fonts/")) {
+    event.respondWith(
+      caches.open(CACHE_NAME)
+        .then(cache => cache.match(event.request))
+        .then(hit => hit || fetch(event.request))
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(event.request, { cache: "no-cache" })
