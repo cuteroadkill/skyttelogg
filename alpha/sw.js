@@ -1,5 +1,5 @@
-// Versionen kommer från adressen (sw.js?v=26.9.1), satt av index.html utifrån
-// APP_VERSION i app.js. Cachenamnet innehåller även scope, så att alpha
+// Versionen kommer från adressen (sw.js?v=26.9.1), satt av update.js utifrån
+// APP_VERSION i version.js. Cachenamnet innehåller även scope, så att alpha
 // (/alpha/) och den publicerade appen inte rensar varandras cacher.
 const CACHE_PREFIX = "skyttelogg-shell-";
 const CACHE_VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
@@ -10,6 +10,7 @@ const SHELL_FILES = [
   "./style.css",
   "./version.js",
   "./app.js",
+  "./update.js",
   "./config.js",
   "./manifest.json",
   "./privacy.html",

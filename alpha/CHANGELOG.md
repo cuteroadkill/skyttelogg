@@ -6,6 +6,11 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.5 · december 2026
+
+- 🔒 **Extra skydd** – appen kör bara sin egen kod och Googles, och kan bara
+  skicka data till Google och den anonyma besöksräkningen.
+
 ## 26.12.4 · december 2026
 
 - 💬 **Tydligare frågor** innan något raderas, kastas eller tas bort. När du
