@@ -2,6 +2,19 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8">
+<!-- Vad sidan får köra och vart den får skicka data; allt annat stoppas. Inbyggda
+     stilar är tillåtna, eftersom Googles filväljare lägger in egna. En ny extern
+     tjänst måste läggas till här, annars slutar den fungera utan synligt fel. -->
+<meta http-equiv="Content-Security-Policy" content="
+  default-src 'self';
+  script-src 'self' https://accounts.google.com/gsi/client https://apis.google.com;
+  style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;
+  img-src 'self' data: blob: https://*.gstatic.com https://*.googleusercontent.com https://cuteroadkill.goatcounter.com;
+  connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://content.googleapis.com https://oauth2.googleapis.com https://apis.google.com https://accounts.google.com/gsi/ https://cuteroadkill.goatcounter.com;
+  frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com;
+  form-action 'self' https://accounts.google.com https://docs.google.com;
+  object-src 'none';
+  base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0D11">
 <title>Skyttelogg</title>
@@ -619,22 +632,6 @@
   <script src="config.js"></script>
   <script src="version.js"></script>
   <script src="app.js"></script>
-  <script>
-    // Service workern håller en hel version i taget. Appen startar alltid från
-    // den, och en ny version hämtas i bakgrunden och används vid nästa start.
-    if ("serviceWorker" in navigator) {
-      const install = v => navigator.serviceWorker
-        .register("sw.js?v=" + encodeURIComponent(v), { updateViaCache: "none" }).catch(() => {});
-      const check = async () => {
-        await install(APP_VERSION);
-        try {
-          const res = await fetch("version.js?t=" + Date.now(), { cache: "no-store" });
-          const m = res.ok && (await res.text()).match(/APP_VERSION = "([\d.]+)"/);
-          if (m && m[1] !== APP_VERSION) install(m[1]);
-        } catch (e) { /* utan nät: nästa gång */ }
-      };
-      setTimeout(check, 3000);
-    }
-  </script>
+  <script src="update.js"></script>
 </body>
 </html>
