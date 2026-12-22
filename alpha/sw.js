@@ -23,8 +23,14 @@ const SHELL_FILES = [
 // Hela versionen hämtas på en gång. Misslyckas en fil avbryts installationen
 // och den gamla versionen ligger kvar, så att filer från två versioner aldrig
 // blandas. Versionen i adressen går förbi gamla kopior hos GitHub Pages.
+// När sw.js ändras kör webbläsaren den nya koden även under det gamla numret.
+// Då avbryts installationen före hämtningen; update.js begär rätt version.
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
+    const version = await fetch(`./version.js?v=${encodeURIComponent(CACHE_VERSION)}`, { cache: "no-store" });
+    if (!version.ok || !(await version.text()).includes(`APP_VERSION = "${CACHE_VERSION}"`)) {
+      throw new Error(`Servern har inte version ${CACHE_VERSION}`);
+    }
     const files = await Promise.all(SHELL_FILES.map(async file => {
       const res = await fetch(`${file}?v=${encodeURIComponent(CACHE_VERSION)}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
