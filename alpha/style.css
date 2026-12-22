@@ -1318,6 +1318,9 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   border-color: var(--danger);
 }
 
+/* Raden täcker inte formuläret, eftersom den kan ligga kvar länge utan nät */
+body:has(#reauthBanner:not(.hidden)) #appView { padding-top: 58px; }
+
 .sheet-link {
   display: block;
   text-align: center;
