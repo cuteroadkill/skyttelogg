@@ -337,8 +337,8 @@
 
     <!-- Redigera pass -->
     <div id="editOverlay" class="overlay hidden">
-      <div class="overlay-panel">
-        <h2>Redigera pass</h2>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="editTitle" tabindex="-1">
+        <h2 id="editTitle">Redigera pass</h2>
 
         <div class="field-group">
           <label for="editDateInput">Datum</label>
@@ -389,8 +389,8 @@
 
     <!-- Exportera PDF -->
     <div id="exportOverlay" class="overlay hidden">
-      <div class="overlay-panel">
-        <h2>Exportera till PDF</h2>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="exportTitle" tabindex="-1">
+        <h2 id="exportTitle">Exportera till PDF</h2>
 
         <div id="exportForm">
         <div class="field-group">
@@ -440,8 +440,8 @@
 
     <!-- Vapen -->
     <div id="weaponsOverlay" class="overlay hidden">
-      <div class="overlay-panel">
-        <h2>Vapen</h2>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="weaponsTitle" tabindex="-1">
+        <h2 id="weaponsTitle">Vapen</h2>
         <p class="muted small sheet-intro">Dessa syns som val när du loggar ett pass. Stjärnmärkta hamnar överst. Dolda (överstruket öga) syns inte när du loggar, men finns kvar i statistiken.</p>
 
         <div id="weaponsManageList" class="weapons-manage-list"></div>
@@ -459,8 +459,8 @@
 
     <!-- Tema -->
     <div id="themeOverlay" class="overlay hidden">
-      <div class="overlay-panel">
-        <h2>Tema</h2>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="themeTitle" tabindex="-1">
+        <h2 id="themeTitle">Tema</h2>
         <p class="muted small sheet-intro">Accentfärgen sparas på den här enheten.</p>
         <div id="themeSwatches" class="theme-swatches"></div>
         <div class="overlay-actions">
@@ -471,8 +471,8 @@
 
     <!-- Ark -->
     <div id="sheetOverlay" class="overlay hidden">
-      <div class="overlay-panel">
-        <h2>Ark</h2>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
+        <h2 id="sheetTitle">Ark</h2>
 
         <div id="sheetProblemBox" class="problem-box hidden">
           Appen kommer inte åt arket just nu. Välj ditt ark igen via Google Drive nedan.
@@ -503,8 +503,8 @@
 
     <!-- Koppla ark (visas när enheten inte vet vilket ark som gäller) -->
     <div id="sheetSetupOverlay" class="overlay hidden">
-      <div class="overlay-panel">
-        <h2>Koppla ditt kalkylark</h2>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="sheetSetupTitle" tabindex="-1">
+        <h2 id="sheetSetupTitle">Koppla ditt kalkylark</h2>
         <p id="sheetSetupMsg" class="muted small sheet-intro"></p>
 
         <button type="button" id="setupPickerBtn" class="btn btn-primary btn-wide setup-btn">📁 Välj befintligt i Google Drive</button>
@@ -527,8 +527,8 @@
 
     <!-- Nyheter -->
     <div id="newsOverlay" class="overlay hidden">
-      <div class="overlay-panel">
-        <h2>Nyheter</h2>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="newsTitle" tabindex="-1">
+        <h2 id="newsTitle">Nyheter</h2>
         <div id="newsContent" class="news-content">
           <p class="muted small">Laddar...</p>
         </div>
@@ -540,8 +540,8 @@
 
     <!-- Lägg på hemskärmen (iOS) -->
     <div id="installOverlay" class="overlay hidden">
-      <div class="overlay-panel">
-        <h2>Lägg på hemskärmen</h2>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="installPanelTitle" tabindex="-1">
+        <h2 id="installPanelTitle">Lägg på hemskärmen</h2>
         <p class="muted small sheet-intro">
           Då startar Skyttelogg som en egen app med egen ikon, och appens inställningar ligger kvar även om du inte loggar på ett tag.
         </p>
@@ -557,8 +557,8 @@
 
     <!-- Bjud mig på en kaffe -->
     <div id="coffeeOverlay" class="overlay hidden">
-      <div class="overlay-panel" style="text-align:center;">
-        <h2>☕ Bjud mig på en kaffe</h2>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="coffeeTitle" tabindex="-1" style="text-align:center;">
+        <h2 id="coffeeTitle">☕ Bjud mig på en kaffe</h2>
         <p class="muted small sheet-intro">
           Appen är gratis att använda — men gillar du den, är en kaffe alltid uppskattat.
         </p>
@@ -573,6 +573,19 @@
 
         <div class="overlay-actions" style="margin-top:20px;">
           <button id="coffeeCloseBtn" class="btn btn-secondary">Stäng</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bekräftelse. Ligger sist, så att den hamnar ovanpå andra paneler. -->
+    <div id="confirmOverlay" class="overlay hidden">
+      <div class="overlay-panel" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmSubject confirmText" tabindex="-1">
+        <h2 id="confirmTitle"></h2>
+        <p id="confirmSubject" class="confirm-subject"></p>
+        <div id="confirmText" class="confirm-text"></div>
+        <div class="overlay-actions">
+          <button type="button" id="confirmCancelBtn" class="btn btn-secondary"></button>
+          <button type="button" id="confirmOkBtn" class="btn btn-primary"></button>
         </div>
       </div>
     </div>

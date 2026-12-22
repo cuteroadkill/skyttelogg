@@ -6,6 +6,15 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.4 · december 2026
+
+- 💬 **Tydligare frågor** innan något raderas, kastas eller tas bort. När du
+  raderar ett pass ser du vilket det gäller.
+- 🛡️ Säkrare att ändra och radera pass om listan uppdateras medan du har ett
+  pass öppet.
+- 🔒 PDF-verktyget ligger i appen i stället för att hämtas från en annan
+  webbplats.
+
 ## 26.12.3 · december 2026
 
 - 📶 **Fungerar på banor med dålig täckning** – appen startar direkt, och du
