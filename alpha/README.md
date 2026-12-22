@@ -189,7 +189,8 @@ appen anses färdig.
 
 1. Räkna upp `APP_VERSION` i `version.js` (även för små rättningar). Utan
    det hämtas inte de nya filerna. Nya filer som appen behöver vid start läggs
-   till i `SHELL_FILES` i `sw.js`.
+   till i `SHELL_FILES` i `sw.js`. Nya externa adresser läggs till i
+   `Content-Security-Policy` överst i `index.html`, annars blockeras de.
 2. Lägg de ändrade filerna i `alpha/`. Mappen innehåller också egna kopior
    av `config.js`, `privacy.html`, `manifest.json` och `icons/`.
 3. Öppna `https://användarnamn.github.io/reponamn/alpha/` i webbläsaren
