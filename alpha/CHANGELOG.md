@@ -6,6 +6,14 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.3 · december 2026
+
+- 📶 **Fungerar på banor med dålig täckning** – appen startar direkt, och du
+  kan logga även om inloggningen har gått ut. Öppna appen en gång med bra
+  täckning först, så att den har din vapenlista.
+- 💾 Varje pass sparas i telefonen först och skickas till arket när det går.
+  Bryts förbindelsen kontrollerar appen att passet inte sparas dubbelt.
+
 ## 26.12.2 · december 2026
 
 - ↩️ **Bakåt stänger rutan du har öppen** i stället för att lämna appen. Har

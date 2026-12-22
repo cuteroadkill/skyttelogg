@@ -139,10 +139,12 @@ med slutet av adressen när arket är öppet i Google Sheets.
   Loggbok, har ett varningsskydd. Man kan fortfarande redigera, men Google
   Sheets ber om bekräftelse först. Loggbokens rader går att ändra fritt.
   Bredvid vapenlistan (kolumn F) förklaras vad kolumnerna betyder.
-- **Offline-loggning**: utan täckning (vanligt inomhus på banor) eller om
-  sessionen gått ut sparas passet lokalt och skickas automatiskt senare.
-  Samma sak gäller om Google tillfälligt begränsar antalet anrop (fel 429);
-  då görs ett nytt försök efter en minut.
+- **Loggning utan täckning**: varje pass sparas först på enheten och skickas
+  sedan till arket. Det går att logga även när inloggningen har gått ut eller
+  Google inte går att nå, om appen har varit ansluten en gång på enheten.
+  Kön skickas när nätet kommer tillbaka, när appen öppnas och var 30:e sekund.
+  Bryts förbindelsen mitt i kontrolleras arket innan passet skickas igen, så
+  att det inte sparas dubbelt.
   "X pass väntar på synk" visas ovanför Logga pass så länge något ligger i kö.
 - **Inloggning**: Googles inloggning gäller ungefär en timme och sparas på
   enheten under den tiden, så appen kan öppnas igen utan ny inloggning (med
@@ -168,7 +170,7 @@ med slutet av adressen när arket är öppet i Google Sheets.
   utvecklaren och ett par testare. Märks med `ALPHA` i varningsfärg.
 
 Versionen skrivs som `ÅÅ.M.N` (år, månad, löpnummer inom månaden), t.ex.
-`26.9.1`, och står i `APP_VERSION` överst i `app.js`. Den visas längst ned i
+`26.9.1`, och står i `APP_VERSION` i `version.js`. Den visas längst ned i
 Meny, t.ex. `26.9.1 · alpha`. Samma nummer gäller i båda kanalerna, så en
 version flyttas från alpha till beta utan att någon fil ändras. Ange
 versionen i buggrapporter.
@@ -185,7 +187,9 @@ appen anses färdig.
 
 ## Uppdatera appen
 
-1. Räkna upp `APP_VERSION` i `app.js` (även för små rättningar).
+1. Räkna upp `APP_VERSION` i `version.js` (även för små rättningar). Utan
+   det hämtas inte de nya filerna. Nya filer som appen behöver vid start läggs
+   till i `SHELL_FILES` i `sw.js`.
 2. Lägg de ändrade filerna i `alpha/`. Mappen innehåller också egna kopior
    av `config.js`, `privacy.html`, `manifest.json` och `icons/`.
 3. Öppna `https://användarnamn.github.io/reponamn/alpha/` i webbläsaren
@@ -199,9 +203,10 @@ appen anses färdig.
 **Öppna varje fil igen efter uppladdning och kontrollera** att ändringen
 faktiskt sparades; en redigering i fel gren ger inget felmeddelande.
 
-Service workern registreras med versionen i adressen och ber alltid servern
-bekräfta att filerna är aktuella, så en ny version slår igenom direkt och
-den gamla offline-reserven rensas automatiskt.
+Service workern håller en hel version i taget och appen startar alltid från
+den. Några sekunder efter start jämförs `version.js` med servern. Är den ny
+hämtas alla filer på en gång och används **nästa gång appen öppnas**. Går
+någon fil inte att hämta ligger den gamla versionen kvar.
 
 ## Köra en helt egen, fristående kopia
 

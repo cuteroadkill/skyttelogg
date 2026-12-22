@@ -8,7 +8,6 @@
 // ÅÅ.M.N: år, månad och löpnummer inom månaden. Räknas upp vid varje
 // leverans, även rättningar. Samma nummer i alpha och beta: uppflyttning
 // till den publicerade appen görs utan att ändra någon fil.
-const APP_VERSION = "26.12.2";
 // Den publicerade appen märks som beta så länge den utvecklas. Sätts till
 // false när appen anses färdig.
 const PUBLIC_BETA = true;
@@ -71,6 +70,7 @@ const THEMES = [
 const THEME_KEY = "msf_theme";
 const LOCAL_SHEET_KEY = "msf_spreadsheet_id";
 const QUEUE_KEY = "msf_pending_queue";
+const OFFLINE_KEY = "skyttelogg_offline"; // vapenlista m.m. så att formuläret fungerar utan nät
 const LOCATION_KEY = "skyttelogg_location";
 const SESSION_KEY = "skyttelogg_session";  // sparad inloggning, högst en timme
 const KNOWN_KEY = "skyttelogg_known";      // inloggad förut på enheten, ej utloggad
@@ -94,6 +94,7 @@ const RESULT_HEADERS = ["Resultat", "Medalj"];
 const MEDALS = ["Guld", "Silver", "Brons"];
 const MEDAL_CLASS = { Guld: "gold", Silver: "silver", Brons: "bronze" };
 const JSPDF_URL = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.0.0/jspdf.umd.min.js";
+const GSI_URL = "https://accounts.google.com/gsi/client";
 const GAPI_URL = "https://apis.google.com/js/api.js";
 
 const MONTH_NAMES = ["januari", "februari", "mars", "april", "maj", "juni", "juli",
@@ -120,6 +121,7 @@ let sheetTitle = null;         // loggflikens namn, hämtas vid anslutning
 let sheetGridId = null;        // numeriskt sheetId, används för sortering/radering
 let weaponsSheetGridId = null; // numeriskt sheetId för "Vapen"-fliken
 let appReady = false;          // true när ett ark är anslutet och laddat
+let formReady = false;         // true när det går att logga, även utan kontakt med arket
 let connecting = false;        // true medan connectSheet provar ett (nytt) ark
 let sheetProblem = null;       // null, "unreachable" (403/404) eller "trashed"
 let statsSheetGridId = null;   // numeriskt sheetId för "Statistik", null = saknas
@@ -235,7 +237,9 @@ function loadScriptOnce(src) {
 }
 
 // ---------- Start ----------
-window.addEventListener("load", () => {
+// DOMContentLoaded, inte load: load väntar på externa skript, och med svag
+// täckning kan de dröja länge.
+document.addEventListener("DOMContentLoaded", () => {
   renderVersion();
   loadSavedTheme();
   setLogDate("today");
@@ -249,7 +253,9 @@ window.addEventListener("load", () => {
   updateQueueBadge();
   document.getElementById("locationInput").value =
     localStorage.getItem(LOCATION_KEY) || DEFAULT_LOCATION;
-  window.addEventListener("online", trySyncQueue);
+  window.addEventListener("online", () => { loadGoogleLib(); resume(); });
+  document.addEventListener("visibilitychange", resume);
+  setInterval(resume, RESUME_MS);
   renderInstallHint();
 
   if (CONFIG.ISSUES_URL) {
@@ -288,15 +294,7 @@ window.addEventListener("load", () => {
     showStartScreen();
   }
 
-  // Google-biblioteket laddas async — vänta tills det finns
-  waitForGoogleLib(() => {
-    tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: CONFIG.CLIENT_ID,
-      scope: CONFIG.SCOPES,
-      callback: onTokenReceived
-    });
-    document.getElementById("signInBtn").disabled = false;
-  });
+  loadGoogleLib();
 });
 
 // ---------- Sparad inloggning ----------
@@ -326,7 +324,8 @@ function clearSession() {
 
 function showStartScreen() {
   const known = localStorage.getItem(KNOWN_KEY) === "1";
-  document.getElementById("signInBtn").textContent = known ? "Fortsätt" : "Logga in med Google";
+  const signInBtn = document.getElementById("signInBtn");
+  signInBtn.textContent = known ? "Fortsätt" : "Logga in med Google";
   document.getElementById("startIntro").classList.toggle("hidden", known);
   document.getElementById("startHint").classList.toggle("hidden", !known);
   document.getElementById("startPrivacy").classList.toggle("hidden", known);
@@ -334,6 +333,14 @@ function showStartScreen() {
   document.getElementById("bottomNav").classList.add("hidden");
   document.getElementById("signedOutView").classList.remove("hidden");
   renderInAppNotice();
+
+  // Dröjer Google går det ändå att fortsätta, om enheten har det som behövs.
+  setTimeout(() => {
+    if (!tokenClient && loadOfflineData()) signInBtn.disabled = false;
+  }, 2500);
+  setTimeout(() => {
+    if (!tokenClient && signInBtn.disabled) signInBtn.textContent = "Väntar på Google… kontrollera uppkopplingen";
+  }, 8000);
 }
 
 // Splashen visas minst 2 s så att animationen (ca 1,5 s) hinner klart,
@@ -371,14 +378,26 @@ function hideSplash() {
   setTimeout(() => splash.classList.add("hidden"), 260);
 }
 
-function waitForGoogleLib(cb, waited = 0) {
-  if (window.google && google.accounts && google.accounts.oauth2) return cb();
-  if (waited === 8000) {
-    document.getElementById("signInBtn").textContent =
-      "Väntar på Google… kontrollera uppkopplingen";
-  }
-  setTimeout(() => waitForGoogleLib(cb, waited + 100), 100);
+// Hämtar Googles inloggning och försöker igen tills det går. Appen väntar
+// aldrig på den: den som har loggat in förut kan logga pass under tiden.
+function loadGoogleLib() {
+  if (tokenClient) return;
+  loadScriptOnce(GSI_URL).then(() => {
+    if (tokenClient) return;
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CONFIG.CLIENT_ID,
+      scope: CONFIG.SCOPES,
+      callback: onTokenReceived,
+      // Fönstret stängdes eller gick inte att öppna, t.ex. för att det aldrig
+      // laddade klart: släpp in den som kan logga utan nät.
+      error_callback: () => { if (!accessToken && !formReady) openOffline(); }
+    });
+    const btn = document.getElementById("signInBtn");
+    btn.disabled = false;
+    if (/^Väntar/.test(btn.textContent)) btn.textContent = "Logga in med Google";
+  }).catch(() => setTimeout(loadGoogleLib, 10000));
 }
+
 
 function formatDateDisplay(isoStr) {
   const [y, m, d] = String(isoStr).split("-");
@@ -463,10 +482,13 @@ function wireBackdropClose(overlayId, closeFn) {
 // ---------- Händelser ----------
 function wireStaticEvents() {
   document.getElementById("signInBtn").addEventListener("click", () => {
-    tokenClient.requestAccessToken({ prompt: "" });
+    if (tokenClient) tokenClient.requestAccessToken({ prompt: "" });
+    else openOffline();
   });
   document.getElementById("reauthBanner").addEventListener("click", () => {
-    if (tokenClient) tokenClient.requestAccessToken({ prompt: "" });
+    if (tokenClient) return tokenClient.requestAccessToken({ prompt: "" });
+    loadGoogleLib();
+    showToast("Ingen kontakt med Google. Dina pass är sparade i telefonen.", false);
   });
   document.getElementById("logBtn").addEventListener("click", submitLog);
   document.getElementById("refreshBtn").addEventListener("click", loadRecent);
@@ -626,6 +648,80 @@ function refreshData() {
   if (currentView === "stats") loadStats();
 }
 
+// ---------- Logga utan nät ----------
+// Vid varje lyckad anslutning sparas det formuläret behöver, så att det går
+// att logga även när Google eller arket inte går att nå. Passen läggs i kön.
+const RESUME_MS = 30000;
+
+function saveOfflineData() {
+  try {
+    localStorage.setItem(OFFLINE_KEY, JSON.stringify({
+      sheet: spreadsheetId,
+      title: spreadsheetTitle,
+      weapons: weaponsList,
+      results: resultColumnsFree
+    }));
+  } catch (e) { /* ignoreras */ }
+}
+
+function knownSheetId() {
+  return CONFIG.SPREADSHEET_ID || localStorage.getItem(LOCAL_SHEET_KEY);
+}
+
+function loadOfflineData() {
+  try {
+    const d = JSON.parse(localStorage.getItem(OFFLINE_KEY) || "null");
+    if (d && d.sheet && d.sheet === knownSheetId() && Array.isArray(d.weapons)) return d;
+  } catch (e) { /* ignoreras */ }
+  return null;
+}
+
+function showApp() {
+  document.getElementById("signedOutView").classList.add("hidden");
+  document.getElementById("appView").classList.remove("hidden");
+  document.getElementById("bottomNav").classList.remove("hidden");
+}
+
+// Fyller formuläret med det som sparats på enheten.
+function fillFromDevice() {
+  const d = loadOfflineData();
+  if (!d) return false;
+  weaponsList = d.weapons;
+  resultColumnsFree = d.results === true;
+  spreadsheetTitle = d.title || "";
+  formReady = true;
+  buildWeaponList();
+  document.getElementById("recentList").innerHTML = NO_SHEET_HTML;
+  return true;
+}
+
+function openOffline() {
+  if (!fillFromDevice()) return;
+  showApp();
+  showReauthBanner("Inte inloggad — tryck här för att logga in");
+}
+
+const NO_SHEET_HTML = `<p class="muted small">Visas när appen har fått kontakt med ditt ark.</p>`;
+
+// Tar upp det som väntar: ansluter till arket om det inte gick förut och
+// skickar kön. Körs när nätet kommer tillbaka, när appen öppnas igen och med
+// jämna mellanrum.
+async function resume() {
+  if (document.hidden || !formReady) return;
+  if (!tokenIsValid()) {
+    if (getQueue().length > 0) showReauthBanner();
+    return;
+  }
+  if (connectRun) return;
+  if (appReady) {
+    const n = await trySyncQueue();
+    if (n) showToast("Köade pass synkade!", false);
+    return;
+  }
+  const id = knownSheetId();
+  if (id) connectSheet(id).catch(() => {}); // nytt försök vid nästa tillfälle
+}
+
 // ---------- Inloggning / session ----------
 async function onTokenReceived(resp) {
   if (resp.error) {
@@ -637,15 +733,13 @@ async function onTokenReceived(resp) {
   if (!resp.restored) saveSession();
   hideReauthBanner();
 
-  document.getElementById("signedOutView").classList.add("hidden");
-  document.getElementById("appView").classList.remove("hidden");
-  document.getElementById("bottomNav").classList.remove("hidden");
+  showApp();
 
   // Förnyad session: allt är redan laddat, synka bara kön.
   if (appReady) {
     hideSplash();
-    await trySyncQueue();
-    refreshData();
+    if (await trySyncQueue()) showToast("Köade pass synkade!", false);
+    else refreshData();
     return;
   }
 
@@ -655,11 +749,17 @@ async function onTokenReceived(resp) {
   // 3. Okänt: användaren väljer befintligt ark eller skapar ett nytt.
   //    drive.file tillåter inte sökning i Drive, så ett automatiskt nytt ark
   //    skulle bli en tom dubblett för den som redan har historik.
-  const knownId = CONFIG.SPREADSHEET_ID || localStorage.getItem(LOCAL_SHEET_KEY);
+  const knownId = knownSheetId();
   if (!knownId) {
     hideSplash();
     openSheetSetup();
     return;
+  }
+
+  // Formuläret visas direkt med det som finns på enheten, arket ansluts bakom.
+  if (formReady || fillFromDevice()) {
+    hideSplash();
+    if (!appReady) document.getElementById("recentList").innerHTML = `<p class="muted small">Laddar...</p>`;
   }
 
   try {
@@ -667,7 +767,11 @@ async function onTokenReceived(resp) {
     hideSplash();
   } catch (e) {
     hideSplash();
-    if (e.authExpired) {
+    if (e.signedOut) return;
+    if (formReady && (e.offline || e.authExpired)) {
+      document.getElementById("recentList").innerHTML = NO_SHEET_HTML;
+      if (e.offline) showToast("Svag täckning. Du kan logga ändå, passen skickas senare.", false);
+    } else if (e.authExpired) {
       // Den sparade inloggningen godtogs inte längre: tillbaka till startsidan.
       clearSession();
       hideReauthBanner();
@@ -709,8 +813,12 @@ function sessionExpiredError() {
   return err;
 }
 
-function showReauthBanner() {
-  document.getElementById("reauthBanner").classList.remove("hidden");
+function showReauthBanner(text) {
+  const banner = document.getElementById("reauthBanner");
+  if (text || banner.classList.contains("hidden")) {
+    banner.textContent = text || "Sessionen gick ut — tryck här för att logga in igen";
+  }
+  banner.classList.remove("hidden");
 }
 function hideReauthBanner() {
   document.getElementById("reauthBanner").classList.add("hidden");
@@ -731,7 +839,12 @@ function signOut() {
     google.accounts.oauth2.revoke(accessToken, () => {});
   }
   clearSession();
-  try { localStorage.removeItem(KNOWN_KEY); } catch (e) { /* ignoreras */ }
+  try {
+    localStorage.removeItem(KNOWN_KEY);
+    localStorage.removeItem(OFFLINE_KEY);
+  } catch (e) { /* ignoreras */ }
+  signOutCount++;
+  formReady = false;
   accessToken = null;
   tokenExpiresAt = 0;
   appReady = false;
@@ -796,7 +909,20 @@ async function checkTrashed() {
 // Ansluter appen till ett ark: verifierar åtkomst, ser till att Vapen-
 // fliken finns, laddar vapen och senaste pass. Misslyckas verifieringen
 // behåller appen det ark den hade innan.
+let connectRun = null; // pågående anslutning, en i taget
+let signOutCount = 0;  // avbryter en anslutning som pågår vid utloggning
+
 async function connectSheet(id) {
+  while (connectRun) await connectRun.catch(() => {});
+  const run = connectRun = runConnect(id);
+  try { await run; } finally { connectRun = null; }
+  const n = await trySyncQueue();
+  if (n) showToast("Köade pass synkade!", false);
+  else refreshData();
+}
+
+async function runConnect(id) {
+  const session = signOutCount;
   const previousId = spreadsheetId;
   spreadsheetId = id;
   connecting = true;
@@ -808,24 +934,46 @@ async function connectSheet(id) {
   } finally {
     connecting = false;
   }
-  await ensureWeaponsSheet();
-  try { await ensureProtections(); } catch (e) { /* ej kritiskt */ }
-  // Går läsningen fel stängs resultat och medalj av tills nästa anslutning,
-  // hellre än att skriva i kolumner vi inte vet vad de innehåller.
-  try { await ensureResultColumns(); } catch (e) { resultColumnsFree = false; }
-  await loadWeapons();
-  buildWeaponList();
+  try {
+    await ensureWeaponsSheet();
+    try { await ensureProtections(); } catch (e) { /* ej kritiskt */ }
+    // Går läsningen fel stängs resultat och medalj av tills nästa anslutning,
+    // hellre än att skriva i kolumner vi inte vet vad de innehåller.
+    try { await ensureResultColumns(); } catch (e) {
+      if (e.offline || e.authExpired) throw e;
+      resultColumnsFree = false;
+    }
+    await loadWeapons();
+  } catch (e) {
+    // Avbrutet halvvägs: flikarnas id hör redan till det nya arket, så inget
+    // får skrivas förrän en anslutning har gått hela vägen.
+    spreadsheetId = previousId;
+    appReady = false;
+    throw e;
+  }
+  if (session !== signOutCount) {
+    spreadsheetId = null;
+    throw Object.assign(new Error("Utloggad"), { signedOut: true });
+  }
+
+  // Har användaren börjat fylla i formuläret ritas listan om först efteråt.
+  const switched = previousId && previousId !== id;
+  if (switched || weaponSignature() !== builtWeapons) {
+    if (!switched && selectedWeaponChips().length > 0) rebuildWeapons = true;
+    else buildWeaponList();
+  }
+  updateLogButton();
   if (!CONFIG.SPREADSHEET_ID) localStorage.setItem(LOCAL_SHEET_KEY, spreadsheetId);
   document.getElementById("menuSheetLink").href =
     `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
   appReady = true;
+  formReady = true;
+  saveOfflineData();
   rowCache = {};
   allRows = null;
   lastStatsJson = null;
   setSheetProblem(null);
   checkTrashed();
-  await trySyncQueue();
-  refreshData();
 }
 
 async function reconnectSheet(idOrUrl) {
@@ -870,6 +1018,7 @@ async function createSpreadsheet() {
   // alla, oavsett vilket språk Google-kontot är inställt på.
   const created = await sheetsFetch("", {
     method: "POST",
+    timeout: 0, // ett avbrott kunde ge två ark
     body: JSON.stringify({
       properties: { title: SPREADSHEET_FILE_NAME, locale: "sv_SE", timeZone: "Europe/Stockholm" },
       sheets: [{ properties: { title: LOG_TAB_NAME } }]
@@ -974,21 +1123,39 @@ async function pickerCallback(data) {
 const SHEETS_BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 const DRIVE_BASE = "https://www.googleapis.com/drive/v3";
 
-async function sheetsFetch(path, options = {}) {
+const READ_TIMEOUT_MS = 20000;
+const WRITE_TIMEOUT_MS = 30000;
+
+// timeout: 0 = ingen gräns. statusOnly: svarets innehåll behövs inte, så ett
+// avbrott efter att Google har svarat räknas inte som ett misslyckande.
+async function sheetsFetch(path, { timeout, statusOnly, ...options } = {}) {
   if (!tokenIsValid()) throw sessionExpiredError();
 
   const url = path ? `${SHEETS_BASE}/${path}` : SHEETS_BASE;
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      ...(options.headers || {})
-    }
-  });
+  const isRead = !options.method || options.method === "GET";
+  const limit = timeout === undefined ? (isRead ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS) : timeout;
+  const abort = new AbortController();
+  const timer = limit ? setTimeout(() => abort.abort(), limit) : null;
+  let res, body;
+  try {
+    res = await fetch(url, {
+      ...options,
+      signal: abort.signal,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+      }
+    });
+    if (!res.ok) body = await res.json().catch(() => ({}));
+    else body = statusOnly ? {} : await res.json();
+  } catch (e) {
+    throw Object.assign(new Error("Ingen kontakt med Google. Kontrollera uppkopplingen."), { offline: true });
+  } finally {
+    clearTimeout(timer);
+  }
   if (res.status === 401) throw sessionExpiredError();
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
     const err = new Error((body.error && body.error.message) || `HTTP ${res.status}`);
     err.status = res.status;
     // Det kopplade arket svarar inte längre: tänd indikatorn. Gäller inte
@@ -999,7 +1166,7 @@ async function sheetsFetch(path, options = {}) {
     }
     throw err;
   }
-  return res.json();
+  return body;
 }
 
 // Läser loggrader som rådata och normaliserar dem till 8 textceller (A–H) med
@@ -1093,8 +1260,12 @@ async function ensureProtections() {
 // eller pass skrivs dit, och inget i dem visas som resultat. Saknade
 // rubriker skrivs bara i tomma celler.
 async function ensureResultColumns() {
-  resultColumnsFree = false;
-  resultSignature = ""; // kortet ritas om för det här arket
+  const free = await claimResultColumns();
+  if (free !== resultColumnsFree) resultSignature = ""; // kortet ritas om
+  resultColumnsFree = free;
+}
+
+async function claimResultColumns() {
   const data = await sheetsFetch(
     `${spreadsheetId}/values/${a1(sheetTitle, "G1:H")}?valueRenderOption=UNFORMATTED_VALUE`
   );
@@ -1103,11 +1274,11 @@ async function ensureResultColumns() {
   const cell = (r, i) => String(r[i] === undefined || r[i] === null ? "" : r[i]).trim();
   const g1 = cell(head, 0);
   const h1 = cell(head, 1);
-  if ((g1 && g1 !== RESULT_HEADERS[0]) || (h1 && h1 !== RESULT_HEADERS[1])) return;
+  if ((g1 && g1 !== RESULT_HEADERS[0]) || (h1 && h1 !== RESULT_HEADERS[1])) return false;
 
   // Tom rubrik men innehåll under: kolumnen används redan till annat.
   const hasData = i => values.slice(1).some(r => cell(r, i) !== "");
-  if ((!g1 && hasData(0)) || (!h1 && hasData(1))) return;
+  if ((!g1 && hasData(0)) || (!h1 && hasData(1))) return false;
 
   if (!g1 || !h1) {
     const range = !g1 && !h1 ? "G1:H1" : (!g1 ? "G1" : "H1");
@@ -1117,7 +1288,7 @@ async function ensureResultColumns() {
       { method: "PUT", body: JSON.stringify({ values: [row] }) }
     );
   }
-  resultColumnsFree = true;
+  return true;
 }
 
 // Skapar fliken "Vapen" om den inte redan finns, med standardvapnen.
@@ -1156,6 +1327,8 @@ async function loadWeapons() {
       ? values
       : DEFAULT_WEAPONS.map(name => ({ name, favorite: false, box: DEFAULT_BOX_SIZE, hidden: false }));
   } catch (e) {
+    // Utan kontakt vet vi inget om listan: standardvapnen får inte ersätta den.
+    if (e.offline || e.authExpired) throw e;
     weaponsList = DEFAULT_WEAPONS.map(name => ({ name, favorite: false, box: DEFAULT_BOX_SIZE, hidden: false }));
     weaponsRowCount = 100; // okänt antal: töm med marginal vid nästa sparning
   }
@@ -1198,8 +1371,8 @@ let rowCache = {};
 
 // ---------- Senaste pass ----------
 async function loadRecent() {
-  if (!appReady) return;
   const list = document.getElementById("recentList");
+  if (!appReady) { list.innerHTML = NO_SHEET_HTML; return; }
   list.innerHTML = `<p class="muted small">Laddar...</p>`;
   try {
     // Arket sorteras nyast-först vid varje loggning (se sortSheetByDateDesc),
@@ -1296,9 +1469,9 @@ function ensureCalendarState() {
 }
 
 async function loadCalendar() {
-  if (!appReady) return;
   ensureCalendarState();
   renderCalendar(); // rita direkt (tomt eller med tidigare data)
+  if (!appReady) { document.getElementById("calDayList").innerHTML = NO_SHEET_HTML; return; }
   if (allRows) return;
 
   document.getElementById("calDayList").innerHTML = `<p class="muted small">Laddar...</p>`;
@@ -1533,8 +1706,8 @@ function computeStats(rows) {
 }
 
 async function loadStats() {
-  if (!appReady) return;
   const list = document.getElementById("statsWeaponList");
+  if (!appReady) { list.innerHTML = NO_SHEET_HTML; return; }
   if (!allRows) list.innerHTML = `<p class="muted small">Laddar...</p>`;
   let rows;
   try {
@@ -1650,7 +1823,7 @@ async function writeStatsSheet(stats) {
 async function appendRows(rows) {
   await sheetsFetch(
     `${spreadsheetId}/values/${a1(sheetTitle, "A:H")}:append?valueInputOption=USER_ENTERED`,
-    { method: "POST", body: JSON.stringify({ values: rows.map(sanitizeRow) }) }
+    { method: "POST", statusOnly: true, body: JSON.stringify({ values: rows.map(sanitizeRow) }) }
   );
 }
 
@@ -1674,10 +1847,9 @@ async function sortSheetByDateDesc() {
   });
 }
 
-// ---------- Offline-kö ----------
-// Om loggning misslyckas pga uteblivet nätverk eller utgången session sparas
-// passet lokalt på enheten (bara som tillfällig buffert) och skickas
-// automatiskt så fort det går igen.
+// ---------- Kö ----------
+// Varje pass sparas först på enheten och skickas sedan till arket. Det
+// försvinner ur kön först när Google har bekräftat raden.
 function getQueue() {
   try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); }
   catch (e) { return []; }
@@ -1686,6 +1858,15 @@ function getQueue() {
 function setQueue(queue) {
   localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   updateQueueBadge();
+}
+
+// Kön läses om vid varje ändring: ett nytt pass kan ha lagts till medan ett
+// annat skickades.
+function updateQueued(id, fields) {
+  setQueue(getQueue().map(q => (q.id === id ? { ...q, ...fields } : q)));
+}
+function removeQueued(id) {
+  setQueue(getQueue().filter(q => q.id !== id));
 }
 
 function updateQueueBadge() {
@@ -1701,53 +1882,85 @@ function updateQueueBadge() {
   row.classList.remove("hidden");
 }
 
+// Returnerar passets id, eller null om enheten inte kunde spara det.
 function queueRows(rows) {
-  const queue = getQueue();
-  queue.push({ id: Date.now() + "-" + Math.random().toString(36).slice(2), rows });
-  setQueue(queue);
-}
-
-let syncInProgress = false;
-let queueRetryTimer = null;
-
-// Vid 429 (för många anrop) görs ett nytt försök efter en minut, när
-// Googles kvot har fyllts på.
-function scheduleQueueRetry() {
-  if (queueRetryTimer) return;
-  queueRetryTimer = setTimeout(() => {
-    queueRetryTimer = null;
-    trySyncQueue();
-  }, 60000);
-}
-
-async function trySyncQueue() {
-  if (!appReady || !tokenIsValid() || !spreadsheetId || syncInProgress) return;
-  let queue = getQueue();
-  if (queue.length === 0) return;
-
-  syncInProgress = true;
-  let syncedAny = false;
+  const id = Date.now() + "-" + Math.random().toString(36).slice(2);
   try {
-    while (queue.length > 0) {
-      try {
-        await appendRows(queue[0].rows);
-        queue.shift();
-        setQueue(queue);
-        syncedAny = true;
-      } catch (e) {
-        if (e.status === 429) scheduleQueueRetry();
-        break; // fortfarande offline (eller annat fel) - försök igen nästa gång
-      }
-    }
-  } finally {
-    syncInProgress = false;
-  }
+    setQueue([...getQueue(), { id, rows }]);
+  } catch (e) { return null; }
+  return id;
+}
 
-  if (syncedAny) {
+// Räknar rader per datum, aktivitet och mängd. Vapen och notering tas inte med,
+// eftersom Sheets kan tolka om dem (".22" blir ett tal).
+function countRows(rows) {
+  const counts = {};
+  rows.forEach(r => {
+    const key = [r[0], r[1], r[3]].map(c => String(c === undefined ? "" : c).trim().toLowerCase()).join("|");
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  return counts;
+}
+
+// Arket äger inte längre G/H: resultatet läggs i noteringen i stället för i
+// kolumner som används till annat.
+function fitRow(row) {
+  if (resultColumnsFree || row.length <= 6) return row;
+  const extra = [String(row[6] || "").replace(/^'/, ""), row[7]].filter(Boolean).join(" · ");
+  return [...row.slice(0, 5), [row[5], extra].filter(Boolean).join(" · ")];
+}
+
+// Skickar ett köat pass. Bryts förbindelsen vet vi inte om raden hann sparas.
+// Därför noteras före första försöket hur många likadana rader arket har, och
+// ett nytt försök skickar bara om de inte har blivit fler.
+async function sendQueued(item) {
+  const rows = item.rows.map(fitRow);
+  const now = countRows(await readLogRows("A2:D"));
+  const own = countRows(rows);
+  const retry = item.tried && item.sheet === spreadsheetId && item.before;
+  if (retry && Object.keys(own).every(k => (now[k] || 0) >= (item.before[k] || 0) + own[k])) return;
+  if (!retry) {
+    const before = {};
+    Object.keys(own).forEach(k => { before[k] = now[k] || 0; });
+    updateQueued(item.id, { tried: true, sheet: spreadsheetId, before });
+  }
+  try {
+    await appendRows(rows);
+  } catch (e) {
+    // Avvisat av Google (4xx): raden är säkert inte sparad.
+    if (e.authExpired || (e.status >= 400 && e.status < 500)) updateQueued(item.id, { tried: false });
+    throw e;
+  }
+}
+
+let syncRun = null;       // pågående synk, delas av alla som anropar
+let lastSyncError = null; // varför kön inte tömdes, null = den tömdes
+
+// Skickar kön och returnerar antalet skickade pass.
+function trySyncQueue() {
+  if (!appReady || !tokenIsValid() || !spreadsheetId || connectRun) return Promise.resolve(0);
+  if (!syncRun) syncRun = runSync().finally(() => { syncRun = null; });
+  return syncRun;
+}
+
+async function runSync() {
+  let sent = 0;
+  lastSyncError = null;
+  for (let item; (item = getQueue()[0]);) {
+    try {
+      await sendQueued(item);
+    } catch (e) {
+      lastSyncError = e;
+      break;
+    }
+    removeQueued(item.id);
+    sent++;
+  }
+  if (sent) {
     try { await sortSheetByDateDesc(); } catch (e) { /* ej kritiskt */ }
-    showToast("Köade pass synkade!", false);
     refreshData();
   }
+  return sent;
 }
 
 // ---------- Datum för nytt pass ----------
@@ -1801,7 +2014,16 @@ function chipControlsHtml() {
     </div>`;
 }
 
+let builtWeapons = "";      // vapenlistan som formuläret visar just nu
+let rebuildWeapons = false; // listan ändrades medan formuläret fylldes i
+
+function weaponSignature() {
+  return JSON.stringify(weaponsList.map(w => [w.name, w.box, w.hidden]));
+}
+
 function buildWeaponList() {
+  builtWeapons = weaponSignature();
+  rebuildWeapons = false;
   const container = document.getElementById("weaponList");
   container.innerHTML = "";
   weaponsList.filter(w => !w.hidden).forEach(w => container.appendChild(weaponChip(w.name)));
@@ -1954,7 +2176,6 @@ function preferredUnit(name) {
 }
 
 // ---------- Logga-knappen ----------
-let logInProgress = false;
 
 function selectedWeaponChips() {
   return Array.from(document.querySelectorAll("#weaponList .weapon-chip.selected")).filter(chip =>
@@ -1967,10 +2188,10 @@ function updateLogButton() {
   if (currentMode === "training" || currentMode === "competition") {
     const n = selectedWeaponChips().length;
     btn.textContent = n ? `Logga pass · ${n} vapen` : "Välj vapen för att logga";
-    btn.disabled = logInProgress || n === 0;
+    btn.disabled = n === 0;
   } else {
     btn.textContent = "Logga pass";
-    btn.disabled = logInProgress || !document.getElementById("activityTypeInput").value.trim();
+    btn.disabled = !document.getElementById("activityTypeInput").value.trim();
   }
   renderResultCard();
 }
@@ -2499,6 +2720,7 @@ async function copySwishNumber() {
 
 // ---------- Meny → Vapen ----------
 function openWeaponsOverlay() {
+  if (!appReady) return showToast("Vapenlistan går att ändra när appen har kontakt med ditt ark.", true);
   renderWeaponsManageList();
   showPanel("weaponsOverlay", closeWeaponsOverlay);
 }
@@ -2740,6 +2962,7 @@ function resetForm() {
   resultState.clear();
   resultSignature = "";
   setMode("training");
+  if (rebuildWeapons) buildWeaponList();
 }
 
 // ---------- Redigera / radera loggat pass ----------
@@ -2950,6 +3173,7 @@ function buildSummary(rows) {
 let lastPdf = null; // { doc, blob, name }
 
 function openExportOverlay() {
+  if (!appReady) return showToast("PDF:en går att skapa när appen har kontakt med ditt ark.", true);
   const d = new Date();
   d.setFullYear(d.getFullYear() - 1);
   setDateFor("exportFromInput", "exportFromDisplay", localIsoDate(d));
@@ -3195,11 +3419,10 @@ function buildPdf(rows, from, to) {
 
 // ---------- Logga pass ----------
 async function submitLog() {
-  if (!appReady) return showToast("Koppla ett kalkylark först.", true);
+  if (!formReady) return showToast("Koppla ett kalkylark först.", true);
 
   const note = document.getElementById("noteInput").value;
   const dateVal = document.getElementById("dateInput").value;
-  const logBtn = document.getElementById("logBtn");
   const locationInput = document.getElementById("locationInput");
   const location = locationInput.value.trim() || DEFAULT_LOCATION;
 
@@ -3252,42 +3475,44 @@ async function submitLog() {
   localStorage.setItem(LOCATION_KEY, location);
   saveUnitPrefs(rows);
 
-  logInProgress = true;
-  logBtn.disabled = true;
-  showToast("Loggar...", false);
-
-  // Köa bara om själva skrivningen misslyckas. Annars kan ett sparat pass
-  // hamna i kön och dubbleras vid nästa synk.
-  try {
-    await appendRows(rows);
-  } catch (e) {
-    const isOffline = !navigator.onLine || e instanceof TypeError;
-    const rateLimited = e.status === 429;
-    if (isOffline || e.authExpired || rateLimited) {
-      queueRows(rows);
-      if (rateLimited) scheduleQueueRetry();
-      showToast(isOffline
-        ? "Ingen uppkoppling - sparat, synkas automatiskt."
-        : rateLimited
-          ? "Många loggar just nu - passet är sparat och skickas om en stund."
-          : "Sessionen gick ut - passet är sparat och synkas när du loggat in igen.", false);
-      trackEvent("pass-loggat");
-      resetForm();
-    } else if (isSheetUnreachable(e)) {
-      showToast("Appen kommer inte åt arket — se Meny → Ark. Passet är inte sparat.", true);
-    } else {
-      showToast("Ett fel uppstod: " + e.message, true);
-    }
-    logInProgress = false;
-    updateLogButton();
-    return;
-  }
-
-  try { await sortSheetByDateDesc(); } catch (e) { /* ej kritiskt, passet är sparat */ }
-  showToast("Passet är loggat!", false);
+  const id = queueRows(rows);
+  if (!id) return showToast("Telefonen kunde inte spara passet. Frigör utrymme och försök igen.", true);
   trackEvent("pass-loggat");
   resetForm();
-  refreshData();
-  logInProgress = false;
-  updateLogButton();
+  reportLogged(id);
+}
+
+const LOG_WAIT_MS = 6000;
+
+// Passet är redan sparat på enheten. Väntar en stund på arket, så att
+// meddelandet stämmer med hur det gick.
+async function reportLogged(id) {
+  const waiting = () => getQueue().some(q => q.id === id);
+  const saved = "Sparat i telefonen. ";
+  if (!tokenIsValid()) {
+    showReauthBanner();
+    return showToast(saved + "Skickas när du har loggat in.", false);
+  }
+  showToast("Loggar...", false);
+  if (!appReady) resume();
+  const sync = (async () => {
+    if (connectRun) await connectRun.catch(() => {});
+    // Pågick redan en synk kan den ha hunnit förbi passet: kör en till.
+    await trySyncQueue();
+    if (waiting()) await trySyncQueue();
+  })();
+  await Promise.race([sync, new Promise(done => setTimeout(done, LOG_WAIT_MS))]);
+
+  if (!waiting()) return showToast("Passet är loggat!", false);
+  const e = lastSyncError;
+  if (e && isSheetUnreachable(e)) {
+    showToast(saved + "Appen kommer inte åt arket — se Meny → Ark.", true);
+  } else if (e && e.authExpired) {
+    showToast(saved + "Skickas när du har loggat in.", false);
+  } else if (e && e.status && e.status !== 429 && e.status < 500) {
+    showToast(saved + "Arket tog inte emot det: " + e.message, true);
+  } else {
+    showToast(saved + "Skickas när täckningen är bättre.", false);
+    sync.then(() => { if (!waiting()) showToast("Köade pass synkade!", false); });
+  }
 }
