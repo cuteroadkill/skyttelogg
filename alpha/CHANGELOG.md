@@ -6,6 +6,11 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.6 · december 2026
+
+- 🔄 Nya versioner hämtas även på nät där hämtningen tidigare kunde fastna,
+  till exempel vissa företagsnät.
+
 ## 26.12.5 · december 2026
 
 - 🔒 **Extra skydd** – appen kör bara sin egen kod och Googles, och kan bara

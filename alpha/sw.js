@@ -28,6 +28,9 @@ self.addEventListener("install", event => {
     const files = await Promise.all(SHELL_FILES.map(async file => {
       const res = await fetch(`${file}?v=${encodeURIComponent(CACHE_VERSION)}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
+      // Innehållet läses direkt. Olästa svar kan hålla anslutningen upptagen, och
+      // över HTTP/1.1 räcker de då inte till resten av filerna.
+      await res.clone().arrayBuffer();
       return [file, res];
     }));
     const cache = await caches.open(CACHE_NAME);
