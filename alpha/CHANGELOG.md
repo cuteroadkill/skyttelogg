@@ -6,6 +6,14 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.2 · december 2026
+
+- ↩️ **Bakåt stänger rutan du har öppen** i stället för att lämna appen. Har
+  du ändrat ett pass frågar appen innan ändringarna kastas.
+- 🎨 En egen accentfärg som är för mörk eller för ljus justeras, så att
+  texten alltid går att läsa.
+- ↕️ Lättare att få tag i handtaget när du sorterar vapen.
+
 ## 26.12.1 · december 2026
 
 - ✨ **Nytt utseende** – lugnare och tydligare, med nytt typsnitt och en
