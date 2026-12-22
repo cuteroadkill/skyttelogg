@@ -1120,6 +1120,17 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
 .overlay-panel .input { background: var(--surface-raised); }
 .overlay-actions { display: flex; gap: 10px; margin-top: 18px; }
 .overlay-actions .btn { flex: 1; padding: 13px; font-size: 14px; }
+.overlay-panel:focus { outline: none; }
+
+/* Bekräftelse. Rött bara när något går förlorat. */
+#confirmOverlay h2 { margin-bottom: 8px; line-height: 1.3; overflow-wrap: anywhere; }
+#confirmOverlay .btn { min-height: 48px; font-size: 15px; }
+.confirm-subject { margin: 0 0 4px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.confirm-text { font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.confirm-text p { margin: 0; }
+.confirm-text p + p { margin-top: 8px; }
+.btn-danger-fill { background: var(--danger); color: var(--on-accent); }
+
 .sheet-intro { margin: -4px 0 16px; line-height: 1.55; }
 .setup-btn { margin-bottom: 10px; }
 

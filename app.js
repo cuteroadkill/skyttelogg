@@ -93,7 +93,9 @@ const HEADER_ROW = ["Datum", "Aktivitet", "Vapengrupp/Typ", "Antal skott", "Plat
 const RESULT_HEADERS = ["Resultat", "Medalj"];
 const MEDALS = ["Guld", "Silver", "Brons"];
 const MEDAL_CLASS = { Guld: "gold", Silver: "silver", Brons: "bronze" };
-const JSPDF_URL = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.0.0/jspdf.umd.min.js";
+// jsPDF 4.2.1, oförändrad från npm. Ligger i repot så att ingen tredje part kan
+// köra kod i appen.
+const JSPDF_URL = "jspdf.umd.min.js";
 const GSI_URL = "https://accounts.google.com/gsi/client";
 const GAPI_URL = "https://apis.google.com/js/api.js";
 
@@ -216,7 +218,7 @@ function medalLine(result, medal) {
   return [medal, result].filter(Boolean).join(" · ");
 }
 
-// Laddar ett externt skript en gång, vid behov (jsPDF, Google Picker).
+// Laddar ett skript en gång, vid behov (jsPDF, Google Picker).
 const scriptPromises = {};
 function loadScriptOnce(src) {
   if (!scriptPromises[src]) {
@@ -429,47 +431,128 @@ function wireDatePicker(inputId, displayId) {
 }
 
 // ---------- Paneler och bakåt ----------
-// En öppen panel lägger ett steg i webbläsarens historik, så att bakåt
-// (gesten på Android) stänger panelen i stället för att lämna appen.
-// close får returnera false när panelen ska vara kvar.
-let openPanel = null;       // { id, close }
-let ownBackPending = false; // history.back() som appen själv har anropat
+// Öppna paneler lägger steg i webbläsarens historik, så att bakåt (gesten på
+// Android) stänger den översta panelen i stället för att lämna appen.
+// Bekräftelsepanelen kan ligga ovanpå en annan panel, därav listan.
+const openPanels = [];      // { id, close, steps, returnFocus }, översta sist
+let historyDepth = 0;       // steg som appen har lagt i historiken
+let ownBackPending = false; // history.go() som appen själv har anropat
 
-function showPanel(id, close) {
-  document.getElementById(id).classList.remove("hidden");
-  // Pågår ett eget steg bakåt läggs det nya steget till när det är klart.
-  if (!openPanel && !ownBackPending) history.pushState({ panel: true }, "");
-  openPanel = { id, close };
+// steps: Chrome hoppar över steg som läggs till utan att användaren rört
+// skärmen. En panel som svarar på bakåt med en fråga tar därför två steg redan
+// när den öppnas, så att ett andra bakåt stänger frågan och inte appen.
+function showPanel(id, close, steps = 1) {
+  const overlay = document.getElementById(id);
+  const returnFocus = document.activeElement;
+  overlay.classList.remove("hidden");
+  openPanels.push({ id, close, steps, returnFocus });
+  updateInert();
+  overlay.querySelector(".overlay-panel").focus({ preventScroll: true });
+  syncPanelHistory();
 }
 
 function hidePanel(id) {
   document.getElementById(id).classList.add("hidden");
-  if (!openPanel || openPanel.id !== id) return;
-  openPanel = null;
-  ownBackPending = true;
-  history.back();
+  const i = openPanels.findIndex(p => p.id === id);
+  if (i < 0) return;
+  const [panel] = openPanels.splice(i, 1);
+  updateInert();
+  restoreFocus(panel.returnFocus);
+  syncPanelHistory();
+}
+
+function hideAllPanels() {
+  closeConfirm(false);
+  openPanels.length = 0;
+  document.querySelectorAll(".overlay").forEach(o => o.classList.add("hidden"));
+  updateInert();
+  syncPanelHistory();
+}
+
+// Allt bakom den översta panelen stängs av, så att fokus och skärmläsare
+// stannar i den. Meddelanden och sessionsraden ligger ovanpå och berörs inte.
+// <dialog> går inte att använda: Googles filväljare skulle hamna bakom den.
+function updateInert() {
+  const top = [...document.querySelectorAll(".overlay:not(.hidden)")].pop();
+  document.querySelectorAll(".topbar, #signedOutView, #appView, #bottomNav, .overlay")
+    .forEach(el => { el.inert = !!top && el !== top; });
+}
+
+// Textfält får inte tillbaka fokus, eftersom tangentbordet då öppnas.
+function restoreFocus(el) {
+  const top = openPanels[openPanels.length - 1];
+  if (el && el.isConnected && !el.matches("input, textarea, body") && !el.closest("[inert]")) {
+    el.focus({ preventScroll: true });
+  } else if (top) {
+    document.querySelector(`#${top.id} .overlay-panel`).focus({ preventScroll: true });
+  }
+}
+
+function syncPanelHistory() {
+  if (ownBackPending) return; // körs igen när steget bakåt är klart
+  const wanted = openPanels.reduce((sum, p) => sum + p.steps, 0);
+  while (historyDepth < wanted) history.pushState({ panel: ++historyDepth }, "");
+  if (historyDepth > wanted) {
+    ownBackPending = true;
+    history.go(wanted - historyDepth);
+  }
 }
 
 function wirePanelHistory() {
+  const depth = () => Number(history.state && history.state.panel) || 0;
   window.addEventListener("popstate", () => {
-    if (ownBackPending) {
-      ownBackPending = false;
-      if (openPanel) history.pushState({ panel: true }, "");
-      return;
-    }
-    if (!openPanel) return;
-    const panel = openPanel;
-    openPanel = null; // steget är redan borta
-    if (panel.close() === false) {
-      openPanel = panel;
-      history.pushState({ panel: true }, "");
-    }
+    const before = historyDepth;
+    historyDepth = depth();
+    const own = ownBackPending;
+    ownBackPending = false;
+    const top = openPanels[openPanels.length - 1];
+    // close kan låta panelen vara kvar; då läggs steget tillbaka nedan.
+    if (!own && top && historyDepth < before) top.close();
+    syncPanelHistory();
   });
-  // Sidan laddades om med en panel öppen: ta bort steget som blev kvar.
-  if (history.state && history.state.panel) {
-    ownBackPending = true;
-    history.back();
-  }
+  document.addEventListener("keydown", e => {
+    const top = openPanels[openPanels.length - 1];
+    if (e.key === "Escape" && top) top.close();
+  });
+  // Sidan laddades om med en panel öppen: ta bort stegen som blev kvar.
+  historyDepth = depth();
+  syncPanelHistory();
+}
+
+// ---------- Bekräftelse ----------
+// Ersätter confirm(). Till skillnad från den pausas inte koden: den som frågar
+// måste själv kontrollera att läget är detsamma när svaret kommer.
+// Bakåt, Escape och tryck utanför ger alltid false.
+let confirmResolve = null;
+
+function askConfirm({ title, subject = "", lines = [], ok, cancel = "Avbryt", danger = false }) {
+  if (confirmResolve) return Promise.resolve(false);
+  document.getElementById("confirmTitle").textContent = title;
+  const subjectEl = document.getElementById("confirmSubject");
+  subjectEl.textContent = subject;
+  subjectEl.classList.toggle("hidden", !subject);
+  document.getElementById("confirmText").replaceChildren(...lines.map(line => {
+    const p = document.createElement("p");
+    p.textContent = line;
+    return p;
+  }));
+  document.getElementById("confirmCancelBtn").textContent = cancel;
+  const okBtn = document.getElementById("confirmOkBtn");
+  okBtn.textContent = ok;
+  okBtn.classList.toggle("btn-primary", !danger);
+  okBtn.classList.toggle("btn-danger-fill", danger);
+  return new Promise(resolve => {
+    confirmResolve = resolve;
+    showPanel("confirmOverlay", () => closeConfirm(false));
+  });
+}
+
+function closeConfirm(answer) {
+  if (!confirmResolve) return;
+  const resolve = confirmResolve;
+  confirmResolve = null;
+  hidePanel("confirmOverlay");
+  resolve(answer);
 }
 
 // Stänger ett overlay när man trycker på den mörka bakgrunden.
@@ -523,6 +606,9 @@ function wireStaticEvents() {
   document.getElementById("editSaveBtn").addEventListener("click", saveEditedRow);
   document.getElementById("editDeleteBtn").addEventListener("click", deleteEditedRow);
   wireBackdropClose("editOverlay", tryCloseEdit);
+  document.getElementById("confirmCancelBtn").addEventListener("click", () => closeConfirm(false));
+  document.getElementById("confirmOkBtn").addEventListener("click", () => closeConfirm(true));
+  wireBackdropClose("confirmOverlay", () => closeConfirm(false));
   const editMedalSlot = document.getElementById("editMedalSlot");
   editMedalSlot.innerHTML = medalSwitchHtml("Medalj");
   wireMedalSwitch(editMedalSlot.firstElementChild);
@@ -824,14 +910,18 @@ function hideReauthBanner() {
   document.getElementById("reauthBanner").classList.add("hidden");
 }
 
-function confirmSignOut() {
+async function confirmSignOut() {
   const n = getQueue().length;
-  let msg = "Logga ut?";
-  if (n > 0) {
-    msg += `\n\n${n === 1 ? "1 pass väntar" : n + " pass väntar"} på synk. ` +
-      "De sparas och skickas när du loggar in igen.";
-  }
-  if (confirm(msg)) signOut();
+  const ok = await askConfirm({
+    title: "Logga ut?",
+    lines: [n === 0
+      ? "Dina pass ligger kvar i ditt ark."
+      : n === 1
+        ? "1 pass väntar på att skickas. Det ligger kvar i telefonen och skickas när du loggar in igen."
+        : `${n} pass väntar på att skickas. De ligger kvar i telefonen och skickas när du loggar in igen.`],
+    ok: "Logga ut"
+  });
+  if (ok) signOut();
 }
 
 function signOut() {
@@ -855,8 +945,7 @@ function signOut() {
   lastStatsJson = null;
   setSheetProblem(null);
   hideReauthBanner();
-  closeSheetSetup();
-  document.querySelectorAll(".overlay").forEach(o => o.classList.add("hidden"));
+  hideAllPanels();
   setView("log");
   hideSplash();
   showStartScreen();
@@ -989,11 +1078,15 @@ function openSheetSetup(message) {
     "Den här enheten vet inte vilket ark den ska använda. Har du loggat " +
     "pass förut — välj ditt befintliga ark så fortsätter historiken där. " +
     "Första gången? Skapa ett nytt.";
-  document.getElementById("sheetSetupOverlay").classList.remove("hidden");
+  const overlay = document.getElementById("sheetSetupOverlay");
+  overlay.classList.remove("hidden");
+  updateInert();
+  overlay.querySelector(".overlay-panel").focus({ preventScroll: true });
 }
 
 function closeSheetSetup() {
   document.getElementById("sheetSetupOverlay").classList.add("hidden");
+  updateInert();
 }
 
 async function createNewSheetFromSetup() {
@@ -2901,12 +2994,14 @@ async function removeWeapon(index) {
   } catch (e) { /* utan uppkoppling: ta bort utan räkning */ }
 
   if (count > 0) {
-    const passText = count === 1 ? "1 pass är loggat" : `${count} pass är loggade`;
-    const ok = confirm(
-      `Ta bort "${w.name}"?\n\n${passText} med det här namnet. De ligger kvar i arket ` +
-      "och visas i statistiken under det gamla namnet.\n\n" +
-      "Byter du bara namn: lägg till det nya namnet först. Äldre pass räknas då på det gamla namnet."
-    );
+    const ok = await askConfirm({
+      title: `Ta bort ${w.name}?`,
+      lines: [
+        `${count === 1 ? "1 loggat pass" : `${count} loggade pass`} ligger kvar i arket och i statistiken under det här namnet.`,
+        "Vill du bara byta namn? Lägg till det nya namnet först. Äldre pass räknas då på det gamla."
+      ],
+      ok: "Ta bort"
+    });
     if (!ok) return;
   }
   const i = weaponsList.indexOf(w);
@@ -2967,11 +3062,13 @@ function resetForm() {
 
 // ---------- Redigera / radera loggat pass ----------
 let editingRow = null;
+let editingOriginal = null; // passet så som det såg ut när det öppnades
 
 function openEditOverlay(rowNumber) {
   const row = rowCache[rowNumber];
   if (!row) return;
   editingRow = rowNumber;
+  editingOriginal = row.slice();
   const [date, activity, weapon, amount, location, note] = row;
   setDateFor("editDateInput", "editDateDisplay",
     /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayLocalStr());
@@ -2985,7 +3082,7 @@ function openEditOverlay(rowNumber) {
   setMedalSwitch(document.querySelector("#editMedalSlot .medal-switch"), medal);
   updateEditResultBlock();
   editSnapshot = editFormState();
-  showPanel("editOverlay", tryCloseEdit);
+  showPanel("editOverlay", tryCloseEdit, 2);
 }
 
 function updateEditResultBlock() {
@@ -3005,25 +3102,35 @@ function editFormState() {
 
 // Bakåt och tryck utanför panelen sker lätt av misstag: fråga om något har
 // ändrats, och stäng inte medan arket skrivs.
-function tryCloseEdit() {
-  if (editBusy) return false;
-  if (editFormState() !== editSnapshot && !confirm("Kasta ändringarna i passet?")) return false;
+async function tryCloseEdit() {
+  if (editBusy) return;
+  if (editFormState() !== editSnapshot) {
+    const ok = await askConfirm({
+      title: "Kasta ändringarna?",
+      lines: ["Det du har ändrat i passet är inte sparat."],
+      cancel: "Fortsätt redigera",
+      ok: "Kasta",
+      danger: true
+    });
+    if (!ok || editBusy) return;
+  }
   closeEditOverlay();
 }
 
 function closeEditOverlay() {
   hidePanel("editOverlay");
   editingRow = null;
+  editingOriginal = null;
 }
 
 // Radnumret kommer från när listan laddades. Har arket ändrats sedan dess
 // (kösynk, annan enhet, sortering) kan samma nummer peka på ett annat pass -
 // kontrollera därför att raden fortfarande är exakt densamma innan vi
-// skriver över eller raderar den.
-async function assertRowUnchanged(rowNumber) {
+// skriver över eller raderar den. Jämförelsen görs mot passet som öppnades,
+// inte mot rowCache, som kan ha lästs om medan panelen var öppen.
+async function assertRowUnchanged(rowNumber, original) {
   const [current] = await readLogRows(`A${rowNumber}:H${rowNumber}`);
-  const cached = rowCache[rowNumber];
-  if (!current || !cached || !sameRow(current, cached)) {
+  if (!current || !original || !sameRow(current, original)) {
     const err = new Error("Arket har ändrats sedan listan laddades. Listan är uppdaterad — öppna passet igen.");
     err.rowChanged = true;
     throw err;
@@ -3043,6 +3150,7 @@ async function saveEditedRow() {
   if (!editingRow || editBusy) return;
   // Radnumret låses här, så att anropen nedan alltid gäller samma pass.
   const rowNumber = editingRow;
+  const original = editingOriginal;
   const date = document.getElementById("editDateInput").value;
   const activity = document.getElementById("editActivity").value.trim();
   const weapon = document.getElementById("editWeapon").value.trim();
@@ -3070,7 +3178,7 @@ async function saveEditedRow() {
   }
 
   try {
-    await assertRowUnchanged(rowNumber);
+    await assertRowUnchanged(rowNumber, original);
     await sheetsFetch(
       `${spreadsheetId}/values/${a1(sheetTitle, `A${rowNumber}:${lastCol}${rowNumber}`)}?valueInputOption=USER_ENTERED`,
       { method: "PUT", body: JSON.stringify({ values: [sanitizeRow(values)] }) }
@@ -3095,13 +3203,22 @@ async function saveEditedRow() {
 async function deleteEditedRow() {
   if (!editingRow || editBusy) return;
   const rowNumber = editingRow;
-  if (!confirm("Radera det här passet permanent? Går inte att ångra.")) return;
+  const original = editingOriginal;
+  const [date, activity, weapon, amount] = original;
+  const ok = await askConfirm({
+    title: "Radera passet?",
+    subject: [formatDateDisplay(date), activity, weapon, amount].filter(Boolean).join(" · "),
+    lines: ["Raden tas bort ur ditt ark. Det går inte att ångra i appen."],
+    ok: "Radera",
+    danger: true
+  });
+  if (!ok || editBusy || editingOriginal !== original) return;
 
   const btn = document.getElementById("editDeleteBtn");
   btn.disabled = true;
   editBusy = true;
   try {
-    await assertRowUnchanged(rowNumber);
+    await assertRowUnchanged(rowNumber, original);
     await sheetsFetch(`${spreadsheetId}:batchUpdate`, {
       method: "POST",
       body: JSON.stringify({
