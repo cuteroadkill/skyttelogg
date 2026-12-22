@@ -8,7 +8,7 @@
 // ÅÅ.M.N: år, månad och löpnummer inom månaden. Räknas upp vid varje
 // leverans, även rättningar. Samma nummer i alpha och beta: uppflyttning
 // till den publicerade appen görs utan att ändra någon fil.
-const APP_VERSION = "26.11.2";
+const APP_VERSION = "26.12.1";
 // Den publicerade appen märks som beta så länge den utvecklas. Sätts till
 // false när appen anses färdig.
 const PUBLIC_BETA = true;
@@ -243,6 +243,8 @@ window.addEventListener("load", () => {
   wireDatePicker("exportFromInput", "exportFromDisplay");
   wireDatePicker("exportToInput", "exportToDisplay");
   wireStaticEvents();
+  // iPhone visar bara :active när sidan lyssnar på tryck.
+  document.addEventListener("touchstart", () => {}, { passive: true });
   updateQueueBadge();
   document.getElementById("locationInput").value =
     localStorage.getItem(LOCATION_KEY) || DEFAULT_LOCATION;
@@ -1193,7 +1195,7 @@ function rowToCard(row, rowNumber) {
   const line3 = medalLine(result, medal);
   return `
     <button type="button" class="recent-item" data-row="${rowNumber}">
-      <span class="recent-date mono">${escapeHtml(date || "")}</span>
+      <span class="recent-date">${escapeHtml(date || "")}</span>
       <span class="recent-body">
         <span class="recent-activity" style="display:block">${escapeHtml(activity || "")}</span>
         ${line2 ? `<span class="recent-detail muted" style="display:block">${escapeHtml(line2)}</span>` : ""}
@@ -1387,6 +1389,11 @@ function formatCount(n, approx) {
   return approx ? "≈ " + s : s;
 }
 
+// Samma tal som HTML, med ≈ i ett eget element så att det kan stylas.
+function countHtml(n, approx) {
+  return (approx ? `<span class="approx">≈</span>` : "") + formatCount(n, false);
+}
+
 function boxSizeFor(key) {
   const w = weaponsList.find(w => normalizeWeaponName(w.name) === key);
   return w ? (w.box || DEFAULT_BOX_SIZE) : DEFAULT_BOX_SIZE;
@@ -1500,7 +1507,7 @@ async function loadStats() {
 function renderStats(stats) {
   document.getElementById("statsSince").textContent = stats.since ? `Sedan ${stats.since}` : "";
   document.getElementById("statsPass").textContent = formatCount(stats.passCount, false);
-  document.getElementById("statsShots").textContent = formatCount(stats.totalShots, stats.totalApprox);
+  document.getElementById("statsShots").innerHTML = countHtml(stats.totalShots, stats.totalApprox);
   document.getElementById("statsComps").textContent = formatCount(stats.compCount, false);
   renderMedalStats(stats.medalYears);
 
@@ -1509,22 +1516,15 @@ function renderStats(stats) {
     list.innerHTML = `<p class="muted small">Inga pass med vapen loggade ännu.</p>`;
     return;
   }
-  list.innerHTML = stats.weapons.map(w => {
-    const days = daysSince(w.last);
-    return `
-      <div class="stat-card">
-        <div class="stat-head">
+  const column = (pass, shots, approx) => `
+        <div class="stat-num"><b>${formatCount(pass, false)}</b> pass<small>${countHtml(shots, approx)} skott</small></div>`;
+  list.innerHTML = stats.weapons.map(w => `
+      <div class="stat-row">
+        <div>
           <span class="stat-name">${escapeHtml(w.name)}</span>
-          <span class="stat-last${days <= 30 ? " stat-last--recent" : ""}">${relativeDays(days)}</span>
-        </div>
-        <div class="stat-grid">
-          <div class="stat-cell"><span>Pass</span><span class="mono">${formatCount(w.pass, false)}</span></div>
-          <div class="stat-cell"><span>12 mån</span><span class="mono">${formatCount(w.pass12, false)}</span></div>
-          <div class="stat-cell"><span>Skott</span><span class="mono">${formatCount(w.shots, w.approx)}</span></div>
-          <div class="stat-cell"><span>12 mån</span><span class="mono">${formatCount(w.shots12, w.approx12)}</span></div>
-        </div>
-      </div>`;
-  }).join("");
+          <span class="stat-last">${relativeDays(daysSince(w.last))}</span>
+        </div>${column(w.pass, w.shots, w.approx)}${column(w.pass12, w.shots12, w.approx12)}
+      </div>`).join("");
 }
 
 // Medaljer per år, nyast först. Visas bara när det finns minst en.
@@ -1535,10 +1535,10 @@ function renderMedalStats(years) {
   const order = ["Guld", "Silver", "Brons"];
   document.getElementById("statsMedalList").innerHTML = years.map(y => `
     <div class="medal-year">
-      <span class="medal-year-label mono">${escapeHtml(y.year)}</span>
+      <span class="medal-year-label">${escapeHtml(y.year)}</span>
       ${order.map(m => `
         <span class="medal-count${y[m] ? "" : " medal-count--zero"}" aria-label="${y[m]} ${m.toLowerCase()}">
-          ${medalDot(m)}<span class="mono">${y[m]}</span>
+          ${medalDot(m)}<span>${y[m]}</span>
         </span>`).join("")}
     </div>`).join("");
 }
@@ -1725,9 +1725,9 @@ function setLogDate(kind, iso) {
   else if (iso === yesterday) kind = "yesterday";
 
   document.getElementById("dateInput").value = iso;
-  document.getElementById("dateTodayBtn").innerHTML = `Idag <span class="mono">${shortDate(today)}</span>`;
+  document.getElementById("dateTodayBtn").innerHTML = `Idag <span class="date-chip-day">${shortDate(today)}</span>`;
   const pick = document.getElementById("datePickBtn");
-  pick.innerHTML = kind === "custom" ? `<span class="mono">${shortDate(iso)}</span>` : "Välj datum";
+  pick.innerHTML = kind === "custom" ? `<span class="date-chip-day">${shortDate(iso)}</span>` : "Välj datum";
   document.getElementById("dateTodayBtn").classList.toggle("active", kind === "today");
   document.getElementById("dateYesterdayBtn").classList.toggle("active", kind === "yesterday");
   pick.classList.toggle("active", kind === "custom");
@@ -1746,13 +1746,13 @@ function chipControlsHtml() {
       <div class="chip-amount">
         <span class="chip-stepper">
           <button type="button" class="step-btn" data-delta="-0.5" aria-label="Minska">−</button>
-          <span class="amount mono" data-val="1">1</span>
+          <span class="amount" data-val="1">1</span>
           <button type="button" class="step-btn" data-delta="0.5" aria-label="Öka">+</button>
         </span>
-        <input type="number" class="shots-input mono" inputmode="numeric" min="1" placeholder="Antal" aria-label="Antal skott">
+        <input type="number" class="shots-input" inputmode="numeric" min="1" placeholder="Antal" aria-label="Antal skott">
         <button type="button" class="unit-pill" aria-label="Byt enhet"><span class="unit-text">askar</span>${UNIT_ICON}</button>
       </div>
-      <div class="chip-approx mono"></div>
+      <div class="chip-approx"></div>
     </div>`;
 }
 
@@ -2451,7 +2451,7 @@ function renderWeaponsManageList() {
       <button type="button" class="weapon-star-btn" data-index="${i}" aria-label="${w.favorite ? "Ta bort favorit" : "Gör till favorit"}">${w.favorite ? "★" : "☆"}</button>
       <span class="weapon-manage-name">${escapeHtml(w.name)}</span>
       <label class="weapon-box">
-        <input type="number" class="weapon-box-input mono" data-index="${i}" inputmode="numeric" min="1" max="${MAX_BOX_SIZE}" value="${w.box || DEFAULT_BOX_SIZE}" aria-label="Skott per ask för ${escapeHtml(w.name)}">
+        <input type="number" class="weapon-box-input" data-index="${i}" inputmode="numeric" min="1" max="${MAX_BOX_SIZE}" value="${w.box || DEFAULT_BOX_SIZE}" aria-label="Skott per ask för ${escapeHtml(w.name)}">
         <span class="weapon-box-unit">/ask</span>
       </label>
       <button type="button" class="weapon-hide-btn" data-index="${i}" aria-pressed="${w.hidden ? "true" : "false"}" aria-label="${w.hidden ? "Visa i loggningen" : "Dölj i loggningen"}">

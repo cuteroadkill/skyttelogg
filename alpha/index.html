@@ -8,9 +8,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/ArchivoVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -29,7 +27,7 @@
       </svg>
       <div class="start-brand">
         <div class="start-name">
-          <span class="start-wordmark">SKYTTELOGG</span>
+          <span class="start-wordmark">Skyttelogg</span>
           <span class="channel-tag start-tag hidden"></span>
         </div>
         <span class="start-tagline">Logga ett pass på sekunder.</span>
@@ -43,7 +41,7 @@
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-text">SKYTTELOGG</span>
+        <span class="brand-text">Skyttelogg</span>
         <span id="channelTag" class="channel-tag hidden"></span>
       </div>
     </div>
@@ -63,7 +61,7 @@
         </svg>
         <div class="start-brand">
           <div class="start-name">
-            <span class="start-wordmark">SKYTTELOGG</span>
+            <span class="start-wordmark">Skyttelogg</span>
             <span class="channel-tag start-tag hidden"></span>
           </div>
           <span class="start-tagline">Logga ett pass på sekunder.</span>
@@ -179,7 +177,7 @@
             <button type="button" id="calNextBtn" class="round-btn" aria-label="Nästa månad">›</button>
           </div>
           <div class="cal-grid cal-weekdays" aria-hidden="true">
-            <span>MÅN</span><span>TIS</span><span>ONS</span><span>TOR</span><span>FRE</span><span>LÖR</span><span>SÖN</span>
+            <span>mån</span><span>tis</span><span>ons</span><span>tor</span><span>fre</span><span>lör</span><span>sön</span>
           </div>
           <div id="calGrid" class="cal-grid"></div>
           <div class="cal-legend">
@@ -191,9 +189,9 @@
 
         <p id="calSummaryLabel" class="summary-label muted"></p>
         <div class="summary-grid">
-          <div class="summary-box"><span id="calCountTraining" class="summary-num mono">–</span><span class="summary-cap">Träning</span></div>
-          <div class="summary-box"><span id="calCountCompetition" class="summary-num summary-num--accent mono">–</span><span class="summary-cap">Tävling</span></div>
-          <div class="summary-box"><span id="calCountOther" class="summary-num mono">–</span><span class="summary-cap">Annat</span></div>
+          <div class="summary-box"><span id="calCountTraining" class="summary-num">–</span><span class="summary-cap">Träning</span></div>
+          <div class="summary-box"><span id="calCountCompetition" class="summary-num summary-num--accent">–</span><span class="summary-cap">Tävling</span></div>
+          <div class="summary-box"><span id="calCountOther" class="summary-num">–</span><span class="summary-cap">Annat</span></div>
         </div>
 
         <h2 id="calDayTitle" class="section-title section-title--spaced"></h2>
@@ -207,9 +205,9 @@
           <span id="statsSince" class="section-meta"></span>
         </div>
         <div class="summary-grid">
-          <div class="summary-box"><span id="statsPass" class="summary-num mono">–</span><span class="summary-cap">pass</span></div>
-          <div class="summary-box"><span id="statsShots" class="summary-num mono">–</span><span class="summary-cap">skott</span></div>
-          <div class="summary-box"><span id="statsComps" class="summary-num summary-num--accent mono">–</span><span class="summary-cap">tävlingar</span></div>
+          <div class="summary-box"><span id="statsPass" class="summary-num">–</span><span class="summary-cap">pass</span></div>
+          <div class="summary-box"><span id="statsShots" class="summary-num">–</span><span class="summary-cap">skott</span></div>
+          <div class="summary-box"><span id="statsComps" class="summary-num summary-num--accent">–</span><span class="summary-cap">tävlingar</span></div>
         </div>
 
         <div id="statsMedalBlock" class="hidden">
@@ -224,7 +222,11 @@
           <div id="statsMedalList" class="card medal-card"></div>
         </div>
 
-        <h2 class="section-title section-title--spaced">Per vapen</h2>
+        <div class="stat-cols">
+          <h2 class="section-title">Per vapen</h2>
+          <span>Totalt</span>
+          <span>12 mån</span>
+        </div>
         <div id="statsWeaponList" class="card-list">
           <p class="muted small">Laddar...</p>
         </div>
@@ -292,7 +294,7 @@
           <button type="button" id="menuNewsBtn" class="menu-row">
             <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg>
             <span class="menu-label">Nyheter</span>
-            <span id="menuNewsBadge" class="menu-new hidden">NY</span>
+            <span id="menuNewsBadge" class="menu-new hidden">Ny</span>
             <span class="menu-chev" aria-hidden="true">›</span>
           </button>
           <a id="menuBugLink" href="#" target="_blank" rel="noopener" class="menu-row hidden">
@@ -325,7 +327,7 @@
         </div>
 
         <p class="menu-footer muted small">
-          Skyttelogg <button type="button" id="appVersion" class="version-btn mono" title="Tryck för att kopiera versionen"></button> — byggd av
+          Skyttelogg <button type="button" id="appVersion" class="version-btn" title="Tryck för att kopiera versionen"></button> — byggd av
           <a href="https://github.com/cuteroadkill" target="_blank" rel="noopener">cuteroadkill</a>
           ·
           <a href="https://github.com/cuteroadkill/skyttelogg" target="_blank" rel="noopener">källkod</a>
@@ -341,7 +343,7 @@
         <div class="field-group">
           <label for="editDateInput">Datum</label>
           <div class="date-wrap">
-            <button type="button" id="editDateDisplay" class="input mono date-display"></button>
+            <button type="button" id="editDateDisplay" class="input date-display"></button>
             <input type="date" id="editDateInput" class="date-input-hidden" tabindex="-1" aria-hidden="true">
           </div>
         </div>
@@ -394,14 +396,14 @@
         <div class="field-group">
           <label for="exportFromInput">Från</label>
           <div class="date-wrap">
-            <button type="button" id="exportFromDisplay" class="input mono date-display"></button>
+            <button type="button" id="exportFromDisplay" class="input date-display"></button>
             <input type="date" id="exportFromInput" class="date-input-hidden" tabindex="-1" aria-hidden="true">
           </div>
         </div>
         <div class="field-group">
           <label for="exportToInput">Till</label>
           <div class="date-wrap">
-            <button type="button" id="exportToDisplay" class="input mono date-display"></button>
+            <button type="button" id="exportToDisplay" class="input date-display"></button>
             <input type="date" id="exportToInput" class="date-input-hidden" tabindex="-1" aria-hidden="true">
           </div>
         </div>
@@ -415,7 +417,7 @@
         <div id="exportDone" class="hidden">
           <div class="field-group">
             <label>Period</label>
-            <div id="exportDonePeriod" class="input mono"></div>
+            <div id="exportDonePeriod" class="input"></div>
           </div>
           <div class="file-card">
             <svg class="file-card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="14 3 14 9 20 9"></polyline></svg>
@@ -565,7 +567,7 @@
 
         <p class="muted small" style="margin-bottom: 6px;">Öppnas inte Swish automatiskt? Kopiera numret:</p>
         <div class="add-weapon-row" style="justify-content:center;">
-          <span id="swishNumberDisplay" class="input mono" style="text-align:center; flex:0 0 auto; width:auto; padding-left:20px; padding-right:20px;">...</span>
+          <span id="swishNumberDisplay" class="input" style="text-align:center; flex:0 0 auto; width:auto; padding-left:20px; padding-right:20px;">...</span>
           <button type="button" id="copySwishBtn" class="btn btn-secondary add-weapon-btn">Kopiera</button>
         </div>
 
