@@ -6,6 +6,14 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.1 · december 2026
+
+- ✨ **Nytt utseende** – lugnare och tydligare, med nytt typsnitt och en
+  genomskinlig meny. Allt ligger kvar på samma ställe.
+- 🔫 Större plus- och minusknappar när du anger antal.
+- 📊 Statistiken per vapen är kortare och lättare att jämföra.
+- 🔒 Typsnittet hämtas inte längre från Google.
+
 ## 26.11.2 · november 2026
 
 - 🏅 **Resultat och medalj för tävlingar** – välj Tävling och ange resultat
