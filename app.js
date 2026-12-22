@@ -8,7 +8,7 @@
 // ÅÅ.M.N: år, månad och löpnummer inom månaden. Räknas upp vid varje
 // leverans, även rättningar. Samma nummer i alpha och beta: uppflyttning
 // till den publicerade appen görs utan att ändra någon fil.
-const APP_VERSION = "26.12.1";
+const APP_VERSION = "26.12.2";
 // Den publicerade appen märks som beta så länge den utvecklas. Sätts till
 // false när appen anses färdig.
 const PUBLIC_BETA = true;
@@ -243,6 +243,7 @@ window.addEventListener("load", () => {
   wireDatePicker("exportFromInput", "exportFromDisplay");
   wireDatePicker("exportToInput", "exportToDisplay");
   wireStaticEvents();
+  wirePanelHistory();
   // iPhone visar bara :active när sidan lyssnar på tryck.
   document.addEventListener("touchstart", () => {}, { passive: true });
   updateQueueBadge();
@@ -408,6 +409,50 @@ function wireDatePicker(inputId, displayId) {
   });
 }
 
+// ---------- Paneler och bakåt ----------
+// En öppen panel lägger ett steg i webbläsarens historik, så att bakåt
+// (gesten på Android) stänger panelen i stället för att lämna appen.
+// close får returnera false när panelen ska vara kvar.
+let openPanel = null;       // { id, close }
+let ownBackPending = false; // history.back() som appen själv har anropat
+
+function showPanel(id, close) {
+  document.getElementById(id).classList.remove("hidden");
+  // Pågår ett eget steg bakåt läggs det nya steget till när det är klart.
+  if (!openPanel && !ownBackPending) history.pushState({ panel: true }, "");
+  openPanel = { id, close };
+}
+
+function hidePanel(id) {
+  document.getElementById(id).classList.add("hidden");
+  if (!openPanel || openPanel.id !== id) return;
+  openPanel = null;
+  ownBackPending = true;
+  history.back();
+}
+
+function wirePanelHistory() {
+  window.addEventListener("popstate", () => {
+    if (ownBackPending) {
+      ownBackPending = false;
+      if (openPanel) history.pushState({ panel: true }, "");
+      return;
+    }
+    if (!openPanel) return;
+    const panel = openPanel;
+    openPanel = null; // steget är redan borta
+    if (panel.close() === false) {
+      openPanel = panel;
+      history.pushState({ panel: true }, "");
+    }
+  });
+  // Sidan laddades om med en panel öppen: ta bort steget som blev kvar.
+  if (history.state && history.state.panel) {
+    ownBackPending = true;
+    history.back();
+  }
+}
+
 // Stänger ett overlay när man trycker på den mörka bakgrunden.
 function wireBackdropClose(overlayId, closeFn) {
   document.getElementById(overlayId).addEventListener("click", e => {
@@ -452,10 +497,10 @@ function wireStaticEvents() {
   document.getElementById("calNextBtn").addEventListener("click", () => shiftCalendarMonth(1));
 
   // Redigeringsoverlay
-  document.getElementById("editCancelBtn").addEventListener("click", closeEditOverlay);
+  document.getElementById("editCancelBtn").addEventListener("click", () => { if (!editBusy) closeEditOverlay(); });
   document.getElementById("editSaveBtn").addEventListener("click", saveEditedRow);
   document.getElementById("editDeleteBtn").addEventListener("click", deleteEditedRow);
-  wireBackdropClose("editOverlay", closeEditOverlay);
+  wireBackdropClose("editOverlay", tryCloseEdit);
   const editMedalSlot = document.getElementById("editMedalSlot");
   editMedalSlot.innerHTML = medalSwitchHtml("Medalj");
   wireMedalSwitch(editMedalSlot.firstElementChild);
@@ -2053,9 +2098,38 @@ function selectPresetTheme(id) {
   localStorage.setItem(THEME_KEY, JSON.stringify({ id: t.id, hex: t.hex }));
 }
 
+// Relativ luminans enligt WCAG.
+function luminance(hex) {
+  const [r, g, b] = hexToRgbTriple(hex).split(", ").map(v => {
+    const c = Number(v) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// En egen färg justeras stegvis till ett läsbart intervall. För mörk: texten
+// på knapparna går inte att läsa. För ljus: menyns text syns dåligt när en
+// fylld knapp ligger under glaset. Vald färg sparas oförändrad.
+const ACCENT_MIN_LUM = 0.22;
+const ACCENT_MAX_LUM = 0.62;
+
+function readableAccent(hex) {
+  const mix = (h, target) => "#" + hexToRgbTriple(h).split(", ")
+    .map(v => Math.round(Number(v) + (target - Number(v)) * 0.05).toString(16).padStart(2, "0")).join("");
+  let out = hex;
+  for (let i = 0; i < 60 && luminance(out) < ACCENT_MIN_LUM; i++) out = mix(out, 255);
+  for (let i = 0; i < 60 && luminance(out) > ACCENT_MAX_LUM; i++) out = mix(out, 0);
+  return out;
+}
+
+function applyCustomTheme(hex) {
+  const accent = readableAccent(hex);
+  applyThemeColors(accent, darkenHex(accent, 0.62), hexToRgbTriple(accent), "custom");
+}
+
 function selectCustomTheme(hex) {
   if (!isHexColor(hex)) return;
-  applyThemeColors(hex, darkenHex(hex, 0.62), hexToRgbTriple(hex), "custom");
+  applyCustomTheme(hex);
   localStorage.setItem(THEME_KEY, JSON.stringify({ id: "custom", hex }));
 }
 
@@ -2069,7 +2143,7 @@ function loadSavedTheme() {
   if (!saved) return;
 
   if (saved.id === "custom" && isHexColor(saved.hex)) {
-    applyThemeColors(saved.hex, darkenHex(saved.hex, 0.62), hexToRgbTriple(saved.hex), "custom");
+    applyCustomTheme(saved.hex);
   } else {
     // Förinställda teman läses från THEMES, så ändrade färgvärden slår
     // igenom även för tidigare sparade val.
@@ -2112,10 +2186,10 @@ function updateActiveSwatch() {
 
 function openThemeOverlay() {
   renderThemeSwatches();
-  document.getElementById("themeOverlay").classList.remove("hidden");
+  showPanel("themeOverlay", closeThemeOverlay);
 }
 function closeThemeOverlay() {
-  document.getElementById("themeOverlay").classList.add("hidden");
+  hidePanel("themeOverlay");
 }
 
 // ---------- Installera som app ----------
@@ -2196,10 +2270,10 @@ async function promptInstall() {
 }
 
 function openInstallOverlay() {
-  document.getElementById("installOverlay").classList.remove("hidden");
+  showPanel("installOverlay", closeInstallOverlay);
 }
 function closeInstallOverlay() {
-  document.getElementById("installOverlay").classList.add("hidden");
+  hidePanel("installOverlay");
 }
 
 // ---------- Inbyggd webbläsare i en annan app ----------
@@ -2334,7 +2408,7 @@ function wireNewsAccordion(box) {
 }
 
 async function openNewsOverlay() {
-  document.getElementById("newsOverlay").classList.remove("hidden");
+  showPanel("newsOverlay", closeNewsOverlay);
   localStorage.setItem(NEWS_SEEN_KEY, APP_VERSION);
   updateNewsBadge();
   if (newsLoaded) return;
@@ -2351,7 +2425,7 @@ async function openNewsOverlay() {
 }
 
 function closeNewsOverlay() {
-  document.getElementById("newsOverlay").classList.add("hidden");
+  hidePanel("newsOverlay");
 }
 
 function updateNewsBadge() {
@@ -2377,10 +2451,10 @@ function openSheetOverlay() {
   const shortId = spreadsheetId ? ` · …${spreadsheetId.slice(-4)}` : "";
   document.getElementById("currentSheetName").textContent =
     spreadsheetTitle ? spreadsheetTitle + shortId : "–";
-  document.getElementById("sheetOverlay").classList.remove("hidden");
+  showPanel("sheetOverlay", closeSheetOverlay);
 }
 function closeSheetOverlay() {
-  document.getElementById("sheetOverlay").classList.add("hidden");
+  hidePanel("sheetOverlay");
   document.getElementById("reconnectSheetInput").value = "";
 }
 
@@ -2391,11 +2465,11 @@ function getSwishNumber() {
 
 function openCoffeeOverlay() {
   document.getElementById("swishNumberDisplay").textContent = getSwishNumber();
-  document.getElementById("coffeeOverlay").classList.remove("hidden");
+  showPanel("coffeeOverlay", closeCoffeeOverlay);
 }
 
 function closeCoffeeOverlay() {
-  document.getElementById("coffeeOverlay").classList.add("hidden");
+  hidePanel("coffeeOverlay");
 }
 
 function openSwishApp() {
@@ -2426,11 +2500,11 @@ async function copySwishNumber() {
 // ---------- Meny → Vapen ----------
 function openWeaponsOverlay() {
   renderWeaponsManageList();
-  document.getElementById("weaponsOverlay").classList.remove("hidden");
+  showPanel("weaponsOverlay", closeWeaponsOverlay);
 }
 
 function closeWeaponsOverlay() {
-  document.getElementById("weaponsOverlay").classList.add("hidden");
+  hidePanel("weaponsOverlay");
   document.getElementById("newWeaponInput").value = "";
 }
 
@@ -2687,7 +2761,8 @@ function openEditOverlay(rowNumber) {
   document.getElementById("editResult").value = result;
   setMedalSwitch(document.querySelector("#editMedalSlot .medal-switch"), medal);
   updateEditResultBlock();
-  document.getElementById("editOverlay").classList.remove("hidden");
+  editSnapshot = editFormState();
+  showPanel("editOverlay", tryCloseEdit);
 }
 
 function updateEditResultBlock() {
@@ -2696,8 +2771,25 @@ function updateEditResultBlock() {
   document.getElementById("editResultBlock").classList.toggle("hidden", !show);
 }
 
+let editSnapshot = ""; // formuläret så som det såg ut när det öppnades
+let editBusy = false;  // sparar eller raderar just nu
+
+function editFormState() {
+  const fields = ["editDateInput", "editActivity", "editWeapon", "editLocation", "editAmount", "editNote", "editResult"]
+    .map(id => document.getElementById(id).value);
+  return JSON.stringify([...fields, getMedalSwitch(document.querySelector("#editMedalSlot .medal-switch"))]);
+}
+
+// Bakåt och tryck utanför panelen sker lätt av misstag: fråga om något har
+// ändrats, och stäng inte medan arket skrivs.
+function tryCloseEdit() {
+  if (editBusy) return false;
+  if (editFormState() !== editSnapshot && !confirm("Kasta ändringarna i passet?")) return false;
+  closeEditOverlay();
+}
+
 function closeEditOverlay() {
-  document.getElementById("editOverlay").classList.add("hidden");
+  hidePanel("editOverlay");
   editingRow = null;
 }
 
@@ -2725,7 +2817,9 @@ function handleEditError(e) {
 }
 
 async function saveEditedRow() {
-  if (!editingRow) return;
+  if (!editingRow || editBusy) return;
+  // Radnumret låses här, så att anropen nedan alltid gäller samma pass.
+  const rowNumber = editingRow;
   const date = document.getElementById("editDateInput").value;
   const activity = document.getElementById("editActivity").value.trim();
   const weapon = document.getElementById("editWeapon").value.trim();
@@ -2739,6 +2833,7 @@ async function saveEditedRow() {
 
   const btn = document.getElementById("editSaveBtn");
   btn.disabled = true;
+  editBusy = true;
   // G/H skrivs bara när de är appens. Är passet inte längre en tävling
   // töms de, så att ingen medalj blir kvar på t.ex. ett träningspass.
   const values = [date, activity, weapon, amount, location, note];
@@ -2752,12 +2847,13 @@ async function saveEditedRow() {
   }
 
   try {
-    await assertRowUnchanged(editingRow);
+    await assertRowUnchanged(rowNumber);
     await sheetsFetch(
-      `${spreadsheetId}/values/${a1(sheetTitle, `A${editingRow}:${lastCol}${editingRow}`)}?valueInputOption=USER_ENTERED`,
+      `${spreadsheetId}/values/${a1(sheetTitle, `A${rowNumber}:${lastCol}${rowNumber}`)}?valueInputOption=USER_ENTERED`,
       { method: "PUT", body: JSON.stringify({ values: [sanitizeRow(values)] }) }
     );
   } catch (e) {
+    editBusy = false;
     handleEditError(e);
     btn.disabled = false;
     return;
@@ -2765,6 +2861,7 @@ async function saveEditedRow() {
 
   try { await sortSheetByDateDesc(); } catch (e) { /* ej kritiskt */ }
   showToast("Passet uppdaterat!", false);
+  editBusy = false;
   closeEditOverlay();
   allRows = null;
   rowCache = {};
@@ -2773,19 +2870,21 @@ async function saveEditedRow() {
 }
 
 async function deleteEditedRow() {
-  if (!editingRow) return;
+  if (!editingRow || editBusy) return;
+  const rowNumber = editingRow;
   if (!confirm("Radera det här passet permanent? Går inte att ångra.")) return;
 
   const btn = document.getElementById("editDeleteBtn");
   btn.disabled = true;
+  editBusy = true;
   try {
-    await assertRowUnchanged(editingRow);
+    await assertRowUnchanged(rowNumber);
     await sheetsFetch(`${spreadsheetId}:batchUpdate`, {
       method: "POST",
       body: JSON.stringify({
         requests: [{
           deleteDimension: {
-            range: { sheetId: sheetGridId, dimension: "ROWS", startIndex: editingRow - 1, endIndex: editingRow }
+            range: { sheetId: sheetGridId, dimension: "ROWS", startIndex: rowNumber - 1, endIndex: rowNumber }
           }
         }]
       })
@@ -2799,6 +2898,7 @@ async function deleteEditedRow() {
     handleEditError(e);
   } finally {
     btn.disabled = false;
+    editBusy = false;
   }
 }
 
@@ -2857,11 +2957,11 @@ function openExportOverlay() {
   lastPdf = null;
   document.getElementById("exportForm").classList.remove("hidden");
   document.getElementById("exportDone").classList.add("hidden");
-  document.getElementById("exportOverlay").classList.remove("hidden");
+  showPanel("exportOverlay", closeExportOverlay);
 }
 
 function closeExportOverlay() {
-  document.getElementById("exportOverlay").classList.add("hidden");
+  hidePanel("exportOverlay");
   lastPdf = null;
 }
 
