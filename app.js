@@ -250,6 +250,8 @@ document.addEventListener("DOMContentLoaded", () => {
   wireDatePicker("exportToInput", "exportToDisplay");
   wireStaticEvents();
   wirePanelHistory();
+  // Koppla ark går inte att stänga utan att välja, och därför inte att dra.
+  document.querySelectorAll(".overlay:not(#sheetSetupOverlay)").forEach(wirePanelDrag);
   // iPhone visar bara :active när sidan lyssnar på tryck.
   document.addEventListener("touchstart", () => {}, { passive: true });
   updateQueueBadge();
@@ -434,18 +436,20 @@ function wireDatePicker(inputId, displayId) {
 // Öppna paneler lägger steg i webbläsarens historik, så att bakåt (gesten på
 // Android) stänger den översta panelen i stället för att lämna appen.
 // Bekräftelsepanelen kan ligga ovanpå en annan panel, därav listan.
-const openPanels = [];      // { id, close, steps, returnFocus }, översta sist
+const openPanels = [];      // { id, close, steps, asks, returnFocus }, översta sist
+const panelDrags = new Map(); // panelens id -> nollställer ett drag (se wirePanelDrag)
 let historyDepth = 0;       // steg som appen har lagt i historiken
 let ownBackPending = false; // history.go() som appen själv har anropat
 
 // steps: Chrome hoppar över steg som läggs till utan att användaren rört
 // skärmen. En panel som svarar på bakåt med en fråga tar därför två steg redan
 // när den öppnas, så att ett andra bakåt stänger frågan och inte appen.
-function showPanel(id, close, steps = 1) {
+// asks: svarar true när close skulle fråga eller vägra i stället för att stänga.
+function showPanel(id, close, steps = 1, asks = () => false) {
   const overlay = document.getElementById(id);
   const returnFocus = document.activeElement;
   overlay.classList.remove("hidden");
-  openPanels.push({ id, close, steps, returnFocus });
+  openPanels.push({ id, close, steps, asks, returnFocus });
   updateInert();
   overlay.querySelector(".overlay-panel").focus({ preventScroll: true });
   syncPanelHistory();
@@ -453,6 +457,7 @@ function showPanel(id, close, steps = 1) {
 
 function hidePanel(id) {
   document.getElementById(id).classList.add("hidden");
+  resetPanelDrag(id);
   const i = openPanels.findIndex(p => p.id === id);
   if (i < 0) return;
   const [panel] = openPanels.splice(i, 1);
@@ -464,7 +469,10 @@ function hidePanel(id) {
 function hideAllPanels() {
   closeConfirm(false);
   openPanels.length = 0;
-  document.querySelectorAll(".overlay").forEach(o => o.classList.add("hidden"));
+  document.querySelectorAll(".overlay").forEach(o => {
+    o.classList.add("hidden");
+    resetPanelDrag(o.id);
+  });
   updateInert();
   syncPanelHistory();
 }
@@ -517,6 +525,116 @@ function wirePanelHistory() {
   // Sidan laddades om med en panel öppen: ta bort stegen som blev kvar.
   historyDepth = depth();
   syncPanelHistory();
+}
+
+// ---------- Dra ned för att stänga ----------
+// Panelen dras i rubriken, aldrig i innehållet, så att draget inte krockar med
+// scrollning. Den stängs på samma sätt som med bakåt, med samma frågor.
+const DRAG_CLOSE_PART = 0.35;   // andel av höjden som räcker för att stänga
+const DRAG_CLOSE_SPEED = 400;   // px/s, ett snabbt svep räcker också
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+function resetPanelDrag(id) {
+  const reset = panelDrags.get(id);
+  if (reset) reset();
+}
+
+function wirePanelDrag(overlay) {
+  const panel = overlay.querySelector(".overlay-panel");
+  const head = panel.querySelector("h2");
+  let y = 0;        // panelens förskjutning, px
+  let speed = 0;    // px/s
+  let frame = 0;
+  let grab = null;  // { pointerId, from }
+  let trail = [];   // fingrets senaste lägen, för farten
+
+  const draw = () => {
+    panel.style.transform = y ? `translateY(${y}px)` : "";
+    overlay.style.backgroundColor = y > 0
+      ? `rgba(5, 6, 9, ${0.75 * Math.max(0, 1 - y / panel.offsetHeight)})` : "";
+  };
+
+  // Öppningsanimationen är avstängd tills panelen har dolts, annars spelas
+  // den upp igen när draget är klart.
+  panelDrags.set(overlay.id, () => {
+    cancelAnimationFrame(frame);
+    y = speed = 0;
+    grab = null;
+    draw();
+    panel.classList.remove("dragging");
+    overlay.classList.remove("dragged");
+  });
+
+  // Fjäder utan studs som tar över fingrets fart och går att fånga igen.
+  const glide = (to, done = () => {}) => {
+    cancelAnimationFrame(frame);
+    const finish = () => { y = to; speed = 0; draw(); done(); };
+    if (reducedMotion.matches) return finish();
+    let last = performance.now();
+    const step = now => {
+      const dt = Math.min(0.032, Math.max(0, now - last) / 1000) / 4;
+      last = now;
+      for (let i = 0; i < 4; i++) {
+        speed += (-420 * (y - to) - 41 * speed) * dt;
+        y += speed * dt;
+      }
+      if ((to > 0 && y >= to - 2) || (Math.abs(y - to) < 0.5 && Math.abs(speed) < 20)) return finish();
+      draw();
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  };
+
+  const top = () => {
+    const p = openPanels[openPanels.length - 1];
+    return p && p.id === overlay.id ? p : null;
+  };
+
+  head.addEventListener("pointerdown", e => {
+    if (grab || e.button || !top()) return;
+    cancelAnimationFrame(frame);
+    speed = 0;
+    head.setPointerCapture(e.pointerId);
+    grab = { pointerId: e.pointerId, from: e.clientY - y };
+    trail = [[e.timeStamp, e.clientY]];
+    overlay.classList.add("dragged");
+    panel.classList.add("dragging");
+  });
+
+  head.addEventListener("pointermove", e => {
+    if (!grab || e.pointerId !== grab.pointerId) return;
+    const dy = e.clientY - grab.from;
+    y = dy > 0 ? dy : dy * 0.15; // trögt uppåt: där finns inget mer
+    draw();
+    trail.push([e.timeStamp, e.clientY]);
+    while (trail.length > 2 && e.timeStamp - trail[0][0] > 90) trail.shift();
+  });
+
+  const release = (e, cancelled) => {
+    if (!grab || e.pointerId !== grab.pointerId) return;
+    grab = null;
+    panel.classList.remove("dragging");
+    const [time, pos] = trail[0];
+    const ms = e.timeStamp - time;
+    speed = !cancelled && ms > 0 ? (e.clientY - pos) / ms * 1000 : 0;
+
+    const current = top();
+    const wantsClose = !cancelled && current && y > 8 && speed > -100 &&
+      (y > panel.offsetHeight * DRAG_CLOSE_PART || speed > DRAG_CLOSE_SPEED);
+    if (!wantsClose) return glide(0);
+    if (current.asks()) {
+      glide(0);
+      current.close();
+      return;
+    }
+    glide(panel.offsetHeight, () => {
+      if (top() !== current) return;
+      current.close();
+      if (top() === current) glide(0); // stängdes inte ändå
+    });
+  };
+  head.addEventListener("pointerup", e => release(e, false));
+  head.addEventListener("pointercancel", e => release(e, true));
 }
 
 // ---------- Bekräftelse ----------
@@ -777,7 +895,7 @@ function fillFromDevice() {
   spreadsheetTitle = d.title || "";
   formReady = true;
   buildWeaponList();
-  document.getElementById("recentList").innerHTML = NO_SHEET_HTML;
+  document.getElementById("recentList").innerHTML = noSheetHtml();
   return true;
 }
 
@@ -787,13 +905,22 @@ function openOffline() {
   showReauthBanner("Inte inloggad — tryck här för att logga in");
 }
 
-const NO_SHEET_HTML = `<p class="muted small">Visas när appen har fått kontakt med ditt ark.</p>`;
+// Det som läses från arket sparas inte på enheten (L-092). Utan giltig
+// inloggning hjälper det inte att vänta, därav två texter.
+function noSheetHtml() {
+  return `<p class="muted small">${tokenIsValid()
+    ? "Väntar på anslutning. Dina pass visas när appen når ditt ark."
+    : "Logga in för att se dina pass."}</p>`;
+}
 
 // Tar upp det som väntar: ansluter till arket om det inte gick förut och
 // skickar kön. Körs när nätet kommer tillbaka, när appen öppnas igen och med
 // jämna mellanrum.
 async function resume() {
-  if (document.hidden || !formReady) return;
+  // Inloggad men utan formulär: den första anslutningen blev aldrig klar.
+  // Då ska den också försökas igen, om inte ett ark håller på att väljas.
+  const choosing = !document.getElementById("sheetSetupOverlay").classList.contains("hidden");
+  if (document.hidden || (!formReady && (!tokenIsValid() || choosing))) return;
   if (!tokenIsValid()) {
     if (getQueue().length > 0) showReauthBanner();
     return;
@@ -855,8 +982,12 @@ async function onTokenReceived(resp) {
     hideSplash();
     if (e.signedOut) return;
     if (formReady && (e.offline || e.authExpired)) {
-      document.getElementById("recentList").innerHTML = NO_SHEET_HTML;
+      document.getElementById("recentList").innerHTML = noSheetHtml();
       if (e.offline) showToast("Svag täckning. Du kan logga ändå, passen skickas senare.", false);
+    } else if (e.offline) {
+      document.getElementById("weaponList").innerHTML =
+        `<p class="muted small">Väntar på anslutning. Dina vapen visas när appen når ditt ark.</p>`;
+      document.getElementById("recentList").innerHTML = noSheetHtml();
     } else if (e.authExpired) {
       // Den sparade inloggningen godtogs inte längre: tillbaka till startsidan.
       clearSession();
@@ -1465,7 +1596,7 @@ let rowCache = {};
 // ---------- Senaste pass ----------
 async function loadRecent() {
   const list = document.getElementById("recentList");
-  if (!appReady) { list.innerHTML = NO_SHEET_HTML; return; }
+  if (!appReady) { list.innerHTML = noSheetHtml(); return; }
   list.innerHTML = `<p class="muted small">Laddar...</p>`;
   try {
     // Arket sorteras nyast-först vid varje loggning (se sortSheetByDateDesc),
@@ -1564,7 +1695,7 @@ function ensureCalendarState() {
 async function loadCalendar() {
   ensureCalendarState();
   renderCalendar(); // rita direkt (tomt eller med tidigare data)
-  if (!appReady) { document.getElementById("calDayList").innerHTML = NO_SHEET_HTML; return; }
+  if (!appReady) { document.getElementById("calDayList").innerHTML = noSheetHtml(); return; }
   if (allRows) return;
 
   document.getElementById("calDayList").innerHTML = `<p class="muted small">Laddar...</p>`;
@@ -1800,7 +1931,7 @@ function computeStats(rows) {
 
 async function loadStats() {
   const list = document.getElementById("statsWeaponList");
-  if (!appReady) { list.innerHTML = NO_SHEET_HTML; return; }
+  if (!appReady) { list.innerHTML = noSheetHtml(); return; }
   if (!allRows) list.innerHTML = `<p class="muted small">Laddar...</p>`;
   let rows;
   try {
@@ -3082,7 +3213,7 @@ function openEditOverlay(rowNumber) {
   setMedalSwitch(document.querySelector("#editMedalSlot .medal-switch"), medal);
   updateEditResultBlock();
   editSnapshot = editFormState();
-  showPanel("editOverlay", tryCloseEdit, 2);
+  showPanel("editOverlay", tryCloseEdit, 2, () => editBusy || editChanged());
 }
 
 function updateEditResultBlock() {
@@ -3100,11 +3231,13 @@ function editFormState() {
   return JSON.stringify([...fields, getMedalSwitch(document.querySelector("#editMedalSlot .medal-switch"))]);
 }
 
-// Bakåt och tryck utanför panelen sker lätt av misstag: fråga om något har
-// ändrats, och stäng inte medan arket skrivs.
+const editChanged = () => editFormState() !== editSnapshot;
+
+// Bakåt, dra ned och tryck utanför panelen sker lätt av misstag: fråga om
+// något har ändrats, och stäng inte medan arket skrivs.
 async function tryCloseEdit() {
   if (editBusy) return;
-  if (editFormState() !== editSnapshot) {
+  if (editChanged()) {
     const ok = await askConfirm({
       title: "Kasta ändringarna?",
       lines: ["Det du har ändrat i passet är inte sparat."],
@@ -3536,7 +3669,9 @@ function buildPdf(rows, from, to) {
 
 // ---------- Logga pass ----------
 async function submitLog() {
-  if (!formReady) return showToast("Koppla ett kalkylark först.", true);
+  if (!formReady) {
+    return showToast(knownSheetId() ? "Väntar på anslutning till ditt ark." : "Koppla ett kalkylark först.", true);
+  }
 
   const note = document.getElementById("noteInput").value;
   const dateVal = document.getElementById("dateInput").value;

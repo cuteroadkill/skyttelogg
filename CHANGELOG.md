@@ -6,6 +6,16 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.7 · december 2026
+
+- 👇 **Dra ned för att stänga** – stäng en ruta genom att dra i
+  rubriken. Har du ändrat ett pass frågar appen först.
+- 📶 Tydligare text när appen väntar på anslutning.
+- 🎯 Vapnen dyker upp av sig själva när nätet kommer tillbaka, även om appen
+  stängdes under den allra första starten.
+- 🔄 Nya versioner hämtas även på nät där hämtningen tidigare kunde fastna,
+  till exempel vissa företagsnät.
+
 ## 26.12.5 · december 2026
 
 - 🔒 **Extra skydd** – appen kör bara sin egen kod och Googles, och kan bara
@@ -40,7 +50,7 @@ fått, från första versionen till idag.
 
 - ✨ **Nytt utseende** – lugnare och tydligare, med nytt typsnitt och en
   genomskinlig meny. Allt ligger kvar på samma ställe.
-- 🔫 Större plus- och minusknappar när du anger antal.
+- 🎯 Större plus- och minusknappar när du anger antal.
 - 📊 Statistiken per vapen är kortare och lättare att jämföra.
 - 🔒 Typsnittet hämtas inte längre från Google.
 
@@ -151,7 +161,7 @@ fått, från första versionen till idag.
 - 🌐 **Egen webbapp** som installeras på hemskärmen och fungerar som en app.
 - 📄 **PDF-export** med sammanställning per vapen.
 - ✏️ **Redigera och radera** pass direkt i appen.
-- 🔫 **Egen vapenlista** – lägg till, ta bort, stjärnmärk favoriter och dra
+- 🎯 **Egen vapenlista** – lägg till, ta bort, stjärnmärk favoriter och dra
   för att sortera.
 - 📶 **Loggar utan täckning** – passen sparas i telefonen och skickas när
   nätet är tillbaka. Perfekt inomhus på banan.
