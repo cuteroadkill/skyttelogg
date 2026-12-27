@@ -1691,10 +1691,19 @@ function queuedCards(item) {
         ${row[2] || row[3] ? `<span class="recent-detail muted" style="display:block">${escapeHtml([row[2], row[3]].filter(Boolean).join(" · "))}</span>` : ""}
         ${line3 ? `<span class="recent-detail muted" style="display:block">${medalDot(row[7])}${escapeHtml(line3)}</span>` : ""}
         ${row[5] ? `<span class="recent-note muted" style="display:block">${escapeHtml(row[5])}</span>` : ""}
-        <span class="recent-waiting" style="display:block">I telefonen, inte i arket än</span>
+        <span class="recent-waiting" style="display:block">${waitingText()}</span>
       </span>
     </div>`;
   }).join("");
+}
+
+// Texten på ett väntande pass. Anslutning nämns bara när det är den som saknas.
+function waitingText() {
+  const e = lastSyncError;
+  if (!tokenIsValid()) return "Väntar på inloggning";
+  if (!contactLost && (syncRun || connectRun)) return "Skickar...";
+  if (!contactLost && e && e.status && e.status !== 429 && e.status < 500) return "Inte i arket än";
+  return "Väntar på anslutning";
 }
 
 // Köad rad som åtta texter, utan apostrofen som skyddar resultatet i arket.
@@ -2229,7 +2238,7 @@ function setContactLost(lost) {
   if (lost === contactLost) return;
   contactLost = lost;
   document.querySelector(".topbar").classList.toggle("no-contact", lost);
-  document.querySelector(".contact-label").textContent = lost ? "Utan kontakt" : "";
+  document.querySelector(".contact-label").textContent = lost ? "Ingen anslutning" : "";
   updateQueueBadge();
 }
 
