@@ -10,9 +10,6 @@ fått, från första versionen till idag.
 
 - ☀️ **Solläge** – svartvitt med tjockare linjer, för dig som skjuter ute i
   starkt solljus. Välj Svart eller Ljust i Meny.
-
-## 26.12.11 · december 2026
-
 - 🔄 **Ny version? Appen säger till** – när en uppdatering är hämtad visas en
   rad överst. Tryck på "Starta om" för att få den direkt.
 - 🎨 Menyn längst ned är genomskinlig igen i Logga.
