@@ -311,9 +311,24 @@
           <button type="button" id="menuThemeBtn" class="menu-row">
             <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" class="menu-icon-fill"></path></svg>
             <span class="menu-label">Tema</span>
+            <span id="menuThemeSun" class="menu-meta hidden">Används inte nu</span>
             <span class="menu-swatch" aria-hidden="true"></span>
             <span class="menu-chev" aria-hidden="true">›</span>
           </button>
+          <div class="menu-row menu-row--sun">
+            <div class="sun-head">
+              <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1"></path></svg>
+              <span class="menu-label menu-label--stack">
+                <span id="sunTitle">Solläge</span>
+                <span class="menu-sub">Svartvitt, för starkt solljus</span>
+              </span>
+            </div>
+            <div class="sun-switch" role="group" aria-labelledby="sunTitle">
+              <button type="button" class="sun-btn active" data-sun-mode="" aria-pressed="true">Av</button>
+              <button type="button" class="sun-btn" data-sun-mode="black" aria-pressed="false">Svart</button>
+              <button type="button" class="sun-btn" data-sun-mode="light" aria-pressed="false">Ljust</button>
+            </div>
+          </div>
           <button type="button" id="menuSheetBtn" class="menu-row">
             <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"></path><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"></path></svg>
             <span class="menu-label menu-label--stack">
@@ -505,6 +520,7 @@
       <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="themeTitle" tabindex="-1">
         <h2 id="themeTitle">Tema</h2>
         <p class="muted small sheet-intro">Accentfärgen sparas på den här enheten.</p>
+        <p id="themeSunNote" class="small sheet-intro hidden">Solläget är på. Accentfärgen syns när du stänger av det.</p>
         <div id="themeSwatches" class="theme-swatches"></div>
         <div class="overlay-actions">
           <button id="themeCloseBtn" class="btn btn-secondary">Stäng</button>

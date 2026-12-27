@@ -31,13 +31,13 @@ Appen har en bottenmeny med fyra flikar:
   Tryck på ett pass för att redigera eller radera det.
 - **Kalender** — månadsvy med en prick per aktivitetstyp och dag (ljus =
   träning, större i accentfärg = tävling, grå ring = annat), antal dagar per
-  typ för månaden, och passen för vald dag.
+  typ för månaden, och passen för vald dag. I solläge är tävling en kvadrat.
 - **Statistik** — antal pass, skott och tävlingar sedan första loggade pass,
   och per vapen: senast skjutet, pass och skott totalt och de senaste 12
   månaderna. Här finns också **Exportera till PDF**, en sammanställning som
   kan användas som underlag när föreningen ska intyga skytteaktivitet. Efter
   exporten kan PDF:en delas direkt via telefonens delningsmeny eller sparas.
-- **Meny** — Öppna kalkylarket, Inställningar (Vapen, Tema, Ark),
+- **Meny** — Öppna kalkylarket, Inställningar (Vapen, Tema, Solläge, Ark),
   Rapportera bugg, Bjud på en kaffe, Integritetspolicy och Logga ut.
 
 ## Värdens uppsättning (engångsjobb)
