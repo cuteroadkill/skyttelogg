@@ -6,6 +6,15 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.10 · december 2026
+
+- 🎯 **Ny loggvy** – passet du fyller i ser ut som raderna i ditt ark, i stor
+  text. Tryck på en rad för att ändra den.
+- 🔫 Varje valt vapen får en egen rad. Långa vapennamn visas i sin helhet.
+- 🏅 Resultat och medalj fylls i direkt under vapnet.
+- ✅ Knappen säger vad som saknas innan passet kan loggas.
+- 📅 Datumet stämmer även om appen har legat öppen över natten.
+
 ## 26.12.9 · december 2026
 
 - 📶 **Tydligare utan nät** – du ser vilka pass som väntar i telefonen och vad
