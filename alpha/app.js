@@ -487,7 +487,7 @@ function hideAllPanels() {
 // <dialog> går inte att använda: Googles filväljare skulle hamna bakom den.
 function updateInert() {
   const top = [...document.querySelectorAll(".overlay:not(.hidden)")].pop();
-  document.querySelectorAll(".topbar, #signedOutView, #appView, #bottomNav, .overlay")
+  document.querySelectorAll(".topbar, #updateBar, #signedOutView, #appView, #bottomNav, .overlay")
     .forEach(el => { el.inert = !!top && el !== top; });
 }
 
@@ -2370,6 +2370,12 @@ function weekdayName(iso) {
   return s[0].toUpperCase() + s.slice(1);
 }
 
+// Har användaren börjat fylla i ett pass? Används även av update.js.
+function formStarted() {
+  return weaponLines.length > 0 ||
+    ["noteInput", "activityTypeInput"].some(id => document.getElementById(id).value.trim());
+}
+
 // Appen kan ligga öppen i bakgrunden över midnatt. Då får raden inte säga Idag
 // om gårdagen. Ett tomt formulär följer med till den nya dagen, ett påbörjat
 // behåller sitt datum och visar rätt dag.
@@ -2377,9 +2383,7 @@ function refreshLogDate() {
   const wasToday = document.getElementById("dateLineDay").textContent === "Idag";
   const iso = document.getElementById("dateInput").value;
   if (wasToday && iso === todayLocalStr()) return;
-  const started = weaponLines.length > 0 ||
-    ["noteInput", "activityTypeInput"].some(id => document.getElementById(id).value.trim());
-  if (wasToday && !started) setLogDate("today");
+  if (wasToday && !formStarted()) setLogDate("today");
   else setLogDate("custom", iso);
 }
 
@@ -2641,6 +2645,7 @@ function updateLogButton() {
   }
   document.getElementById("resultBlocked").classList.toggle("hidden",
     currentMode !== "competition" || resultColumnsFree || weaponLines.length === 0);
+  document.dispatchEvent(new Event("formchange")); // update.js
 }
 
 // ---------- Medaljväljare ----------
