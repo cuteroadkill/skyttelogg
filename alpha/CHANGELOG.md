@@ -6,10 +6,10 @@ fått, från första versionen till idag.
 
 ---
 
-## 26.12.8 · december 2026
+## 26.12.9 · december 2026
 
 - 📶 **Tydligare utan nät** – du ser vilka pass som väntar i telefonen och vad
-  de väntar på, och "Utan kontakt" visas överst när appen inte når ditt ark.
+  de väntar på, och "Ingen anslutning" visas överst när appen inte når ditt ark.
 - 🎯 Passen som redan visas ligger kvar när listan uppdateras, även om
   hämtningen misslyckas.
 - ☀️ Valt datum och vald typ av pass syns bättre i solljus.

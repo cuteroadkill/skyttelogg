@@ -91,7 +91,7 @@ body {
   border-radius: 50%;
   background: var(--brass);
 }
-/* Utan kontakt: fylld prick blir ring, och texten säger varför */
+/* Ingen anslutning: fylld prick blir ring, och texten säger varför */
 .contact-label { margin-left: auto; font-size: 13.5px; font-weight: 600; }
 .no-contact .brand-mark { background: none; border: 2px solid var(--brass); }
 .channel-tag {
