@@ -145,7 +145,9 @@ med slutet av adressen när arket är öppet i Google Sheets.
   Kön skickas när nätet kommer tillbaka, när appen öppnas och var 30:e sekund.
   Bryts förbindelsen mitt i kontrolleras arket innan passet skickas igen, så
   att det inte sparas dubbelt.
-  "X pass väntar på synk" visas ovanför Logga pass så länge något ligger i kö.
+  Så länge något ligger i kö visas passet och vad det väntar på ovanför Logga
+  pass, och passen ligger överst i Senaste. "Utan kontakt" visas överst när
+  appen inte når arket.
 - **Inloggning**: Googles inloggning gäller ungefär en timme och sparas på
   enheten under den tiden, så appen kan öppnas igen utan ny inloggning (med
   en kort startanimation medan passen hämtas). Därefter räcker ett tryck på
