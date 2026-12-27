@@ -260,7 +260,10 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("online", () => { loadGoogleLib(); resume(); });
   window.addEventListener("offline", () => setContactLost(true));
   if (navigator.onLine === false) setContactLost(true);
-  document.addEventListener("visibilitychange", resume);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshLogDate();
+    resume();
+  });
   setInterval(resume, RESUME_MS);
   renderInstallHint();
 
@@ -696,20 +699,27 @@ function wireStaticEvents() {
   document.getElementById("logBtn").addEventListener("click", submitLog);
   document.getElementById("refreshBtn").addEventListener("click", loadRecent);
   document.querySelectorAll(".mode-btn").forEach(btn => {
-    btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    btn.addEventListener("click", () => { setMode(btn.dataset.mode); closeLine(); });
   });
   document.getElementById("activityTypeInput").addEventListener("input", updateLogButton);
 
-  // Datumchips
-  document.getElementById("dateTodayBtn").addEventListener("click", () => setLogDate("today"));
-  document.getElementById("dateYesterdayBtn").addEventListener("click", () => setLogDate("yesterday"));
+  // Raderna i formuläret
+  document.getElementById("dateLineBtn").addEventListener("click", () => toggleLine(document.getElementById("dateLine")));
+  document.getElementById("modeLineBtn").addEventListener("click", () => toggleLine(document.getElementById("modeLine")));
+
+  // Datum
+  document.getElementById("dateTodayBtn").addEventListener("click", () => { setLogDate("today"); closeLine(); });
+  document.getElementById("dateYesterdayBtn").addEventListener("click", () => { setLogDate("yesterday"); closeLine(); });
   document.getElementById("datePickBtn").addEventListener("click", () => {
     const input = document.getElementById("dateInput");
     if (input.showPicker) input.showPicker();
     else { input.focus(); input.click(); }
   });
   document.getElementById("dateInput").addEventListener("change", e => {
+    // Datumväljaren kan tömma fältet. Ett pass utan datum får inte loggas.
     if (e.target.value) setLogDate("custom", e.target.value);
+    else setLogDate("today");
+    closeLine();
   });
 
   // Bottenmeny
@@ -991,6 +1001,7 @@ async function onTokenReceived(resp) {
       renderRecent(noSheetHtml());
       if (e.offline) showToast("Svag täckning. Du kan logga ändå, passen skickas senare.", false);
     } else if (e.offline) {
+      builtWeapons = "";
       document.getElementById("weaponList").innerHTML =
         `<p class="muted small">Väntar på anslutning. Dina vapen visas när appen når ditt ark.</p>`;
       renderRecent(noSheetHtml());
@@ -1086,6 +1097,7 @@ function signOut() {
   setSheetProblem(null);
   hideReauthBanner();
   hideAllPanels();
+  resetForm();
   setView("log");
   hideSplash();
   showStartScreen();
@@ -1186,13 +1198,11 @@ async function runConnect(id) {
     throw Object.assign(new Error("Utloggad"), { signedOut: true });
   }
 
-  // Har användaren börjat fylla i formuläret ritas listan om först efteråt.
+  // Valda vapen ligger kvar när listan ritas om, utom när arket har bytts.
   const switched = previousId && previousId !== id;
-  if (switched || weaponSignature() !== builtWeapons) {
-    if (!switched && selectedWeaponChips().length > 0) rebuildWeapons = true;
-    else buildWeaponList();
-  }
-  updateLogButton();
+  if (switched) clearWeaponLines();
+  if (switched || weaponSignature() !== builtWeapons) buildWeaponList();
+  refreshForm();
   if (!CONFIG.SPREADSHEET_ID) localStorage.setItem(LOCAL_SHEET_KEY, spreadsheetId);
   document.getElementById("menuSheetLink").href =
     `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
@@ -1499,9 +1509,7 @@ async function ensureProtections() {
 // eller pass skrivs dit, och inget i dem visas som resultat. Saknade
 // rubriker skrivs bara i tomma celler.
 async function ensureResultColumns() {
-  const free = await claimResultColumns();
-  if (free !== resultColumnsFree) resultSignature = ""; // kortet ritas om
-  resultColumnsFree = free;
+  resultColumnsFree = await claimResultColumns();
 }
 
 async function claimResultColumns() {
@@ -2328,7 +2336,7 @@ async function runSync() {
 
 // ---------- Datum för nytt pass ----------
 // Idag · Igår · Välj datum. Ett eget datum som råkar vara idag eller igår
-// markerar motsvarande chip.
+// markerar motsvarande val.
 function shortDate(iso) {
   const [y, m, d] = iso.split("-").map(Number);
   const s = `${d}/${m}`;
@@ -2346,160 +2354,237 @@ function setLogDate(kind, iso) {
   else if (iso === yesterday) kind = "yesterday";
 
   document.getElementById("dateInput").value = iso;
-  document.getElementById("dateTodayBtn").innerHTML = `Idag <span class="date-chip-day">${shortDate(today)}</span>`;
-  const pick = document.getElementById("datePickBtn");
-  pick.innerHTML = kind === "custom" ? `<span class="date-chip-day">${shortDate(iso)}</span>` : "Välj datum";
-  document.getElementById("dateTodayBtn").classList.toggle("active", kind === "today");
-  document.getElementById("dateYesterdayBtn").classList.toggle("active", kind === "yesterday");
-  pick.classList.toggle("active", kind === "custom");
+  document.getElementById("dateLineDay").textContent =
+    kind === "today" ? "Idag" : kind === "yesterday" ? "Igår" : weekdayName(iso);
+  document.getElementById("dateLineDate").textContent = shortDate(iso);
+  [["dateTodayBtn", "today"], ["dateYesterdayBtn", "yesterday"], ["datePickBtn", "custom"]].forEach(([id, k]) => {
+    const btn = document.getElementById(id);
+    btn.classList.toggle("active", kind === k);
+    btn.setAttribute("aria-pressed", kind === k ? "true" : "false");
+  });
 }
 
-// ---------- Vapenkort ----------
-// Varje valt vapen har egen enhet: askar (stegare, ½-steg) eller skott
+function weekdayName(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const s = new Date(y, m - 1, d).toLocaleDateString("sv-SE", { weekday: "long" });
+  return s[0].toUpperCase() + s.slice(1);
+}
+
+// Appen kan ligga öppen i bakgrunden över midnatt. Då får raden inte säga Idag
+// om gårdagen. Ett tomt formulär följer med till den nya dagen, ett påbörjat
+// behåller sitt datum och visar rätt dag.
+function refreshLogDate() {
+  const wasToday = document.getElementById("dateLineDay").textContent === "Idag";
+  const iso = document.getElementById("dateInput").value;
+  if (wasToday && iso === todayLocalStr()) return;
+  const started = weaponLines.length > 0 ||
+    ["noteInput", "activityTypeInput"].some(id => document.getElementById(id).value.trim());
+  if (wasToday && !started) setLogDate("today");
+  else setLogDate("custom", iso);
+}
+
+// ---------- Rader som fälls ut ----------
+let openLine = null; // högst en rad är öppen åt gången
+
+function toggleLine(line) {
+  if (openLine === line) return closeLine();
+  closeLine();
+  openLine = line;
+  line.classList.add("open");
+  line.querySelector(".line-btn").setAttribute("aria-expanded", "true");
+}
+
+function closeLine() {
+  if (!openLine) return;
+  openLine.classList.remove("open");
+  openLine.querySelector(".line-btn").setAttribute("aria-expanded", "false");
+  openLine = null;
+}
+
+// ---------- Vapen ----------
+// Varje valt vapen är en rad i formuläret, precis som i arket. Övriga vapen
+// ligger som knappar under. Mängden anges i askar (stegare, ½-steg) eller skott
 // (sifferfält). Förval vid val: senast använda enhet för vapnet, härledd ur
 // redan inlästa loggrader, annars sparad lokalt, annars askar. Radformatet i
 // arket är oförändrat ("2 askar", "½ ask", "20 skott").
 const UNIT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>';
+const LINE_CHEV = '<svg class="line-chev" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5"></path></svg>';
 
-function chipControlsHtml() {
-  return `
-    <div class="chip-controls">
-      <div class="chip-amount">
-        <span class="chip-stepper">
-          <button type="button" class="step-btn" data-delta="-0.5" aria-label="Minska">−</button>
-          <span class="amount" data-val="1">1</span>
-          <button type="button" class="step-btn" data-delta="0.5" aria-label="Öka">+</button>
-        </span>
-        <input type="number" class="shots-input" inputmode="numeric" min="1" placeholder="Antal" aria-label="Antal skott">
-        <button type="button" class="unit-pill" aria-label="Byt enhet"><span class="unit-text">askar</span>${UNIT_ICON}</button>
-      </div>
-      <div class="chip-approx"></div>
-    </div>`;
-}
-
-let builtWeapons = "";      // vapenlistan som formuläret visar just nu
-let rebuildWeapons = false; // listan ändrades medan formuläret fylldes i
+let builtWeapons = "";  // vapenlistan som knapparna visar just nu
+let weaponLines = [];   // valda vapen: { el, name, custom, unit, val, shots, result, medal }
+let weaponLineId = 0;
 
 function weaponSignature() {
   return JSON.stringify(weaponsList.map(w => [w.name, w.box, w.hidden]));
 }
 
+// Ritar knapparna för de vapen som inte är valda.
 function buildWeaponList() {
   builtWeapons = weaponSignature();
-  rebuildWeapons = false;
   const container = document.getElementById("weaponList");
   container.innerHTML = "";
-  weaponsList.filter(w => !w.hidden).forEach(w => container.appendChild(weaponChip(w.name)));
+  const picked = new Set(weaponLines.filter(l => !l.custom).map(l => l.name));
+  weaponsList.filter(w => !w.hidden && !picked.has(w.name)).forEach(w => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "weapon-btn";
+    btn.textContent = w.name;
+    btn.addEventListener("click", () => addWeaponLine(w.name));
+    container.appendChild(btn);
+  });
+  const other = document.createElement("button");
+  other.type = "button";
+  other.className = "weapon-btn weapon-btn--custom";
+  other.textContent = "+ Annat vapen";
+  other.addEventListener("click", () => addWeaponLine("", true));
+  container.appendChild(other);
+  refreshForm();
+}
 
-  // Annat vapen: hopfällt tills man trycker
-  const open = document.createElement("button");
-  open.type = "button";
-  open.className = "custom-open";
-  open.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>Annat vapen';
-  container.appendChild(open);
-
-  const chip = document.createElement("div");
-  chip.className = "weapon-chip weapon-chip--custom hidden";
-  chip.dataset.weapon = "";
-  chip.innerHTML = `
-    <div class="custom-head">
-      <input type="text" class="input custom-name" placeholder="Vapnets namn" aria-label="Annat vapen">
-      <button type="button" class="custom-close" aria-label="Stäng annat vapen">×</button>
-    </div>` + chipControlsHtml();
-  container.appendChild(chip);
-  wireCustomChip(open, chip);
+// Askstorlek, typ av pass och om arket tar emot resultat kan ha ändrats.
+function refreshForm() {
+  weaponLines.forEach(updateWeaponLine);
   updateLogButton();
 }
 
-function weaponChip(name) {
-  const chip = document.createElement("div");
-  chip.className = "weapon-chip";
-  chip.dataset.weapon = name;
-  chip.innerHTML = `
-    <button type="button" class="chip-toggle" aria-pressed="false">
-      <span class="chip-label">${escapeHtml(name)}</span>
-    </button>` + chipControlsHtml();
-  chip.querySelector(".chip-toggle").addEventListener("click", () => {
-    setChipSelected(chip, !chip.classList.contains("selected"));
-  });
-  wireChipControls(chip);
-  return chip;
+// Nya rader läggs sist, så att det som redan är valt inte flyttar sig.
+function addWeaponLine(name, custom = false) {
+  const line = {
+    el: document.createElement("div"), name, custom,
+    unit: preferredUnit(name), val: 1, shots: "", result: "", medal: ""
+  };
+  const panelId = `weaponPanel${++weaponLineId}`;
+  line.el.className = "line weapon-line" + (custom ? " weapon-line--custom" : "");
+  line.el.innerHTML = `
+    ${custom ? `<div class="line-field line-field--name">
+      <input type="text" class="line-input custom-name" placeholder="Vapnets namn" aria-label="Vapnets namn">
+      <span class="line-side" aria-hidden="true"></span>
+      <button type="button" class="line-close" aria-label="Stäng raden">${LINE_CHEV}</button>
+    </div>` : ""}
+    <button type="button" class="line-btn" aria-expanded="false" aria-controls="${panelId}">
+      <span class="line-main line-main--weapon"></span>
+      <span class="line-side"></span>
+      ${LINE_CHEV}
+      <span class="line-sub hidden"></span>
+    </button>
+    <div id="${panelId}" class="line-panel">
+      <div class="line-controls">
+        <span class="stepper">
+          <button type="button" class="step-btn" data-delta="-0.5" aria-label="Minska">−</button>
+          <span class="step-value"><span class="step-amount"></span><span class="step-approx"></span></span>
+          <button type="button" class="step-btn" data-delta="0.5" aria-label="Öka">+</button>
+        </span>
+        <input type="number" class="input shots-input" inputmode="numeric" min="1" placeholder="Antal skott" aria-label="Antal skott">
+        <button type="button" class="unit-pill" aria-label="Byt enhet"><span class="unit-text"></span>${UNIT_ICON}</button>
+        <button type="button" class="remove-line">Ta bort</button>
+      </div>
+      <div class="line-result hidden">
+        <label class="result-field">
+          <input type="text" class="input result-input" maxlength="60" placeholder="Poäng eller placering">
+          <span>Resultat</span>
+        </label>
+        ${medalSwitchHtml("Medalj")}
+      </div>
+    </div>`;
+  wireWeaponLine(line);
+  weaponLines.push(line);
+  document.getElementById("weaponLines").appendChild(line.el);
+  buildWeaponList();
+  toggleLine(line.el);
+  // Knappen som trycktes finns inte längre: fokus följer med till raden.
+  line.el.querySelector(custom ? ".custom-name" : ".line-btn").focus({ preventScroll: !custom });
 }
 
-function wireCustomChip(open, chip) {
-  const name = chip.querySelector(".custom-name");
-  open.addEventListener("click", () => {
-    open.classList.add("hidden");
-    chip.classList.remove("hidden");
-    chip.classList.add("selected"); // kontrollerna syns; räknas som valt först med namn
-    setChipUnit(chip, preferredUnit(""));
-    name.focus();
-    updateLogButton();
-  });
-  name.addEventListener("input", updateLogButton);
-  chip.querySelector(".custom-close").addEventListener("click", () => {
-    collapseCustomChip(chip, open);
-    updateLogButton();
-  });
-  wireChipControls(chip);
-}
-
-function collapseCustomChip(chip, open) {
-  chip.querySelector(".custom-name").value = "";
-  resetChipAmount(chip);
-  chip.classList.remove("selected");
-  chip.classList.add("hidden");
-  (open || document.querySelector(".custom-open")).classList.remove("hidden");
-}
-
-function wireChipControls(chip) {
-  const amountEl = chip.querySelector(".amount");
-  chip.querySelectorAll(".step-btn").forEach(btn => {
+function wireWeaponLine(line) {
+  const find = sel => line.el.querySelector(sel);
+  const changed = () => { updateWeaponLine(line); updateLogButton(); };
+  find(".line-btn").addEventListener("click", () => toggleLine(line.el));
+  if (line.custom) {
+    const name = find(".custom-name");
+    name.addEventListener("input", () => { line.name = name.value.trim(); changed(); });
+    name.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); name.blur(); } });
+    find(".line-close").addEventListener("click", () => {
+      closeLine();
+      find(".line-btn").focus({ preventScroll: true });
+    });
+  }
+  line.el.querySelectorAll(".step-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      let val = parseFloat(amountEl.dataset.val);
-      val = Math.min(10, Math.max(0.5, val + parseFloat(btn.dataset.delta)));
-      amountEl.dataset.val = val;
-      amountEl.textContent = fractionText(val);
-      updateApprox(chip);
+      line.val = Math.min(10, Math.max(0.5, line.val + parseFloat(btn.dataset.delta)));
+      changed();
     });
   });
-  chip.querySelector(".unit-pill").addEventListener("click", () => {
-    setChipUnit(chip, chip.dataset.qtyUnit === "skott" ? "ask" : "skott");
-    if (chip.dataset.qtyUnit === "skott") chip.querySelector(".shots-input").focus();
+  const shots = find(".shots-input");
+  shots.addEventListener("input", () => { line.shots = shots.value; changed(); });
+  // Byte av enhet nollställer mängden (1 ask / tomt skottfält).
+  find(".unit-pill").addEventListener("click", () => {
+    line.unit = line.unit === "skott" ? "ask" : "skott";
+    line.val = 1;
+    line.shots = shots.value = "";
+    changed();
+    if (line.unit === "skott") shots.focus();
   });
+  find(".remove-line").addEventListener("click", () => removeWeaponLine(line));
+  const result = find(".result-input");
+  result.addEventListener("input", () => { line.result = result.value; changed(); });
+  const medals = find(".medal-switch");
+  setMedalSwitch(medals, "");
+  wireMedalSwitch(medals, medal => { line.medal = medal; changed(); });
 }
 
-function setChipSelected(chip, on) {
-  chip.classList.toggle("selected", on);
-  chip.querySelector(".chip-toggle").setAttribute("aria-pressed", on ? "true" : "false");
-  if (on) setChipUnit(chip, preferredUnit(chip.dataset.weapon));
-  else resetChipAmount(chip);
-  updateLogButton();
+function removeWeaponLine(line) {
+  if (openLine === line.el) closeLine();
+  weaponLines = weaponLines.filter(l => l !== line);
+  line.el.remove();
+  buildWeaponList();
+  const btns = Array.from(document.querySelectorAll("#weaponList .weapon-btn"));
+  (btns.find(b => b.textContent === line.name) || btns[btns.length - 1]).focus({ preventScroll: true });
 }
 
-// Byter enhet och återställer mängden (1 ask / tomt skottfält).
-function setChipUnit(chip, unit) {
-  chip.dataset.qtyUnit = unit;
-  chip.querySelector(".unit-text").textContent = unit === "skott" ? "skott" : "askar";
-  resetChipAmount(chip);
+function clearWeaponLines() {
+  if (openLine && openLine.classList.contains("weapon-line")) closeLine();
+  weaponLines.forEach(l => l.el.remove());
+  weaponLines = [];
 }
 
-function resetChipAmount(chip) {
-  const amountEl = chip.querySelector(".amount");
-  amountEl.dataset.val = 1;
-  amountEl.textContent = "1";
-  chip.querySelector(".shots-input").value = "";
-  updateApprox(chip);
+// Mängden så som den skrivs i arket. Tom sträng när antal skott saknas.
+function lineAmount(line) {
+  if (line.unit !== "skott") return amountText(line.val);
+  const shots = parseInt(line.shots, 10);
+  return shots > 0 ? `${shots} skott` : "";
 }
 
-// "≈ N skott" under stegaren, bara för vapen med askstorlek i listan.
-function updateApprox(chip) {
-  const el = chip.querySelector(".chip-approx");
-  const key = normalizeWeaponName(chip.dataset.weapon);
+function usesResults() {
+  return currentMode === "competition" && resultColumnsFree;
+}
+
+function updateWeaponLine(line) {
+  const find = sel => line.el.querySelector(sel);
+  const amount = lineAmount(line);
+  const main = find(".line-main");
+  main.textContent = line.name || "Vapnets namn";
+  main.classList.toggle("line-missing", !line.name);
+  line.el.querySelectorAll(".line-side").forEach(side => {
+    side.textContent = amount || "Antal?";
+    side.classList.toggle("line-missing", !amount);
+  });
+
+  line.el.dataset.unit = line.unit;
+  find(".step-amount").textContent = fractionText(line.val);
+  find(".unit-text").textContent = line.unit === "skott" ? "skott" : "askar";
+  // "≈ N skott" bara för vapen med askstorlek i listan.
+  const key = normalizeWeaponName(line.name);
   const w = key && weaponsList.find(x => normalizeWeaponName(x.name) === key);
-  if (!w) { el.textContent = ""; return; }
-  const val = parseFloat(chip.querySelector(".amount").dataset.val);
-  el.textContent = `≈ ${formatCount(val * (w.box || DEFAULT_BOX_SIZE), false)} skott`;
+  find(".step-approx").textContent = w
+    ? `≈ ${formatCount(line.val * (w.box || DEFAULT_BOX_SIZE), false)} skott` : "";
+
+  // Resultat och medalj, bara för tävling
+  find(".line-result").classList.toggle("hidden", !usesResults());
+  const sub = find(".line-sub");
+  const text = [line.result.trim(), line.medal].filter(Boolean).join(" · ");
+  sub.classList.toggle("hidden", !usesResults());
+  sub.classList.toggle("line-missing", !text);
+  sub.innerHTML = text ? medalDot(line.medal) + escapeHtml(text) : "+ Resultat";
 }
 
 function loadUnitPrefs() {
@@ -2540,41 +2625,25 @@ function preferredUnit(name) {
 
 // ---------- Logga-knappen ----------
 
-function selectedWeaponChips() {
-  return Array.from(document.querySelectorAll("#weaponList .weapon-chip.selected")).filter(chip =>
-    !chip.classList.contains("weapon-chip--custom") ||
-    chip.querySelector(".custom-name").value.trim().length > 0);
-}
-
 function updateLogButton() {
   const btn = document.getElementById("logBtn");
-  if (currentMode === "training" || currentMode === "competition") {
-    const n = selectedWeaponChips().length;
-    btn.textContent = n ? `Logga pass · ${n} vapen` : "Välj vapen för att logga";
-    btn.disabled = n === 0;
-  } else {
+  let missing = "";
+  if (currentMode === "other") {
     btn.textContent = "Logga pass";
     btn.disabled = !document.getElementById("activityTypeInput").value.trim();
+  } else {
+    // Knappen säger vad som saknas. En rad som syns får aldrig hoppas över.
+    if (weaponLines.length === 0) missing = "Välj vapen för att logga";
+    else if (weaponLines.some(l => !l.name)) missing = "Skriv vapnets namn för att logga";
+    else if (weaponLines.some(l => !lineAmount(l))) missing = "Ange antal skott för att logga";
+    btn.textContent = missing || `Logga pass · ${weaponLines.length} vapen`;
+    btn.disabled = !!missing;
   }
-  renderResultCard();
+  document.getElementById("resultBlocked").classList.toggle("hidden",
+    currentMode !== "competition" || resultColumnsFree || weaponLines.length === 0);
 }
 
-// ---------- Resultat och medalj (Tävling) ----------
-// En post per valt vapen, eftersom varje vapen blir en egen rad i arket.
-// Det som skrivits sparas per vapen medan formuläret är öppet, så att kortet
-// kan ritas om när vapen väljs eller väljs bort.
-const resultState = new Map(); // vapennyckel -> { result, medal }
-let resultSignature = "";      // vad kortet senast ritades för
-
-function chipKey(chip) {
-  return chip.classList.contains("weapon-chip--custom") ? "__custom" : chip.dataset.weapon;
-}
-
-function chipName(chip) {
-  const custom = chip.querySelector(".custom-name");
-  return custom ? custom.value.trim() : chip.dataset.weapon;
-}
-
+// ---------- Medaljväljare ----------
 function medalSwitchHtml(label) {
   const options = ["", "Brons", "Silver", "Guld"];
   return `<div class="medal-switch" role="radiogroup" aria-label="${escapeHtml(label)}">` +
@@ -2601,50 +2670,6 @@ function wireMedalSwitch(sw, onChange) {
     if (!b) return;
     setMedalSwitch(sw, b.dataset.medal);
     if (onChange) onChange(b.dataset.medal);
-  });
-}
-
-function renderResultCard() {
-  const block = document.getElementById("resultBlock");
-  const chips = currentMode === "competition" ? selectedWeaponChips() : [];
-  block.classList.toggle("hidden", chips.length === 0);
-  if (chips.length === 0) return;
-
-  const list = document.getElementById("resultList");
-  if (!resultColumnsFree) {
-    if (resultSignature !== "blocked") {
-      list.innerHTML = `<p class="result-blocked">Kolumn G och H i ditt ark används redan till annat, så resultat och medalj kan inte sparas. Töm kolumnerna och öppna appen igen för att använda funktionen.</p>`;
-      resultSignature = "blocked";
-    }
-    return;
-  }
-
-  const entries = chips.map(c => ({ key: chipKey(c), name: chipName(c) }));
-  const signature = JSON.stringify(entries);
-  if (signature === resultSignature) return;
-  resultSignature = signature;
-
-  // Bortvalda vapen glöms, så att ett omval börjar tomt.
-  const keys = new Set(entries.map(e => e.key));
-  Array.from(resultState.keys()).forEach(k => { if (!keys.has(k)) resultState.delete(k); });
-
-  list.innerHTML = entries.map(e => `
-    <div class="result-entry" data-key="${escapeHtml(e.key)}">
-      <div class="result-weapon">${escapeHtml(e.name)}</div>
-      <input type="text" class="input result-input" maxlength="60" placeholder="Poäng eller placering" aria-label="${escapeHtml("Resultat, " + e.name)}">
-      ${medalSwitchHtml("Medalj, " + e.name)}
-    </div>`).join("");
-
-  list.querySelectorAll(".result-entry").forEach(el => {
-    const key = el.dataset.key;
-    const state = resultState.get(key) || { result: "", medal: "" };
-    resultState.set(key, state);
-    const input = el.querySelector(".result-input");
-    input.value = state.result;
-    input.addEventListener("input", () => { state.result = input.value; });
-    const sw = el.querySelector(".medal-switch");
-    setMedalSwitch(sw, state.medal);
-    wireMedalSwitch(sw, medal => { state.medal = medal; });
   });
 }
 
@@ -3295,12 +3320,12 @@ function setMode(mode) {
   document.querySelectorAll(".mode-btn").forEach(btn => {
     const active = btn.dataset.mode === mode;
     btn.classList.toggle("active", active);
-    btn.setAttribute("aria-selected", active ? "true" : "false");
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+    if (active) document.getElementById("modeLineName").textContent = btn.textContent;
   });
-  const usesWeapons = (mode === "training" || mode === "competition");
-  document.getElementById("weaponBlock").classList.toggle("hidden", !usesWeapons);
-  document.getElementById("otherActivityBlock").classList.toggle("hidden", usesWeapons);
-  updateLogButton();
+  document.getElementById("weaponBlock").classList.toggle("hidden", mode === "other");
+  document.getElementById("otherActivityBlock").classList.toggle("hidden", mode !== "other");
+  refreshForm();
 }
 
 // ---------- Toast ----------
@@ -3320,14 +3345,10 @@ function resetForm() {
   document.getElementById("noteInput").value = "";
   document.getElementById("activityTypeInput").value = "";
   setLogDate("today");
-  document.querySelectorAll("#weaponList .weapon-chip").forEach(chip => {
-    if (chip.classList.contains("weapon-chip--custom")) collapseCustomChip(chip);
-    else if (chip.classList.contains("selected")) setChipSelected(chip, false);
-  });
-  resultState.clear();
-  resultSignature = "";
+  closeLine();
+  clearWeaponLines();
   setMode("training");
-  if (rebuildWeapons) buildWeaponList();
+  buildWeaponList();
 }
 
 // ---------- Redigera / radera loggat pass ----------
@@ -3817,41 +3838,20 @@ async function submitLog() {
 
   if (currentMode === "training" || currentMode === "competition") {
     activity = (currentMode === "competition") ? "Tävling" : "Träning";
-    let shotsError = false;
+    // Knappen är spärrad när något saknas, det här är reserven.
+    if (weaponLines.length === 0) return showToast("Välj minst ett vapen!", true);
+    if (weaponLines.some(l => !l.name)) return showToast("Skriv vapnets namn.", true);
+    if (weaponLines.some(l => !lineAmount(l))) return showToast("Ange antal skott för alla valda vapen.", true);
 
-    document.querySelectorAll("#weaponList .weapon-chip.selected").forEach(chip => {
-      let weapon = chip.dataset.weapon;
-      const custom = chip.querySelector(".custom-name");
-      if (custom) {
-        weapon = custom.value.trim();
-        if (!weapon) return; // utfällt men tomt räknas inte som valt
-      }
-
-      let amountVal;
-      if (chip.dataset.qtyUnit !== "skott") {
-        const val = parseFloat(chip.querySelector(".amount").dataset.val);
-        amountVal = amountText(val);
-      } else {
-        const shots = parseInt(chip.querySelector(".shots-input").value, 10);
-        if (!shots || shots <= 0) { shotsError = true; return; }
-        amountVal = `${shots} skott`;
-      }
-
+    weaponLines.forEach(line => {
       // Resultat och medalj bara när något angetts: övriga rader har samma
       // format som tidigare (A–F).
-      const state = currentMode === "competition" && resultColumnsFree
-        ? resultState.get(chipKey(chip)) : null;
-      const result = state ? state.result.trim() : "";
-      const medal = state ? normalizeMedal(state.medal) : "";
-      if (result || medal) {
-        rows.push([dateVal, activity, weapon, amountVal, location, note, resultCell(result), medal]);
-      } else {
-        rows.push([dateVal, activity, weapon, amountVal, location, note]);
-      }
+      const result = usesResults() ? line.result.trim() : "";
+      const medal = usesResults() ? normalizeMedal(line.medal) : "";
+      const row = [dateVal, activity, line.name, lineAmount(line), location, note];
+      if (result || medal) row.push(resultCell(result), medal);
+      rows.push(row);
     });
-
-    if (shotsError) return showToast("Ange antal skott för alla ibockade vapen.", true);
-    if (rows.length === 0) return showToast("Välj minst ett vapen!", true);
   } else {
     activity = document.getElementById("activityTypeInput").value.trim();
     if (!activity) return showToast("Skriv vad aktiviteten gäller!", true);
