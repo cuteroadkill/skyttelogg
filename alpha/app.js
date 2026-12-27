@@ -258,6 +258,8 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("locationInput").value =
     localStorage.getItem(LOCATION_KEY) || DEFAULT_LOCATION;
   window.addEventListener("online", () => { loadGoogleLib(); resume(); });
+  window.addEventListener("offline", () => setContactLost(true));
+  if (navigator.onLine === false) setContactLost(true);
   document.addEventListener("visibilitychange", resume);
   setInterval(resume, RESUME_MS);
   renderInstallHint();
@@ -846,7 +848,7 @@ function setView(view) {
 
 // Efter loggning, redigering, radering eller kösynk.
 function refreshData() {
-  allRows = null; // läses om när kalendern eller statistiken visas
+  allRowsWanted++; // läses om när kalendern eller statistiken visas
   loadRecent();
   if (currentView === "calendar") loadCalendar();
   if (currentView === "stats") loadStats();
@@ -895,7 +897,7 @@ function fillFromDevice() {
   spreadsheetTitle = d.title || "";
   formReady = true;
   buildWeaponList();
-  document.getElementById("recentList").innerHTML = noSheetHtml();
+  renderRecent(noSheetHtml());
   return true;
 }
 
@@ -922,13 +924,17 @@ async function resume() {
   const choosing = !document.getElementById("sheetSetupOverlay").classList.contains("hidden");
   if (document.hidden || (!formReady && (!tokenIsValid() || choosing))) return;
   if (!tokenIsValid()) {
+    // Utan inloggning görs inga anrop som kan visa att kontakten är tillbaka.
+    if (navigator.onLine) setContactLost(false);
+    updateQueueBadge();
     if (getQueue().length > 0) showReauthBanner();
     return;
   }
   if (connectRun) return;
   if (appReady) {
     const n = await trySyncQueue();
-    if (n) showToast("Köade pass synkade!", false);
+    if (n) showToast("Väntande pass är skickade!", false);
+    else if (contactLost && getQueue().length === 0) refreshData();
     return;
   }
   const id = knownSheetId();
@@ -951,7 +957,7 @@ async function onTokenReceived(resp) {
   // Förnyad session: allt är redan laddat, synka bara kön.
   if (appReady) {
     hideSplash();
-    if (await trySyncQueue()) showToast("Köade pass synkade!", false);
+    if (await trySyncQueue()) showToast("Väntande pass är skickade!", false);
     else refreshData();
     return;
   }
@@ -972,7 +978,7 @@ async function onTokenReceived(resp) {
   // Formuläret visas direkt med det som finns på enheten, arket ansluts bakom.
   if (formReady || fillFromDevice()) {
     hideSplash();
-    if (!appReady) document.getElementById("recentList").innerHTML = `<p class="muted small">Laddar...</p>`;
+    if (!appReady) renderRecent(LOADING_HTML);
   }
 
   try {
@@ -982,12 +988,12 @@ async function onTokenReceived(resp) {
     hideSplash();
     if (e.signedOut) return;
     if (formReady && (e.offline || e.authExpired)) {
-      document.getElementById("recentList").innerHTML = noSheetHtml();
+      renderRecent(noSheetHtml());
       if (e.offline) showToast("Svag täckning. Du kan logga ändå, passen skickas senare.", false);
     } else if (e.offline) {
       document.getElementById("weaponList").innerHTML =
         `<p class="muted small">Väntar på anslutning. Dina vapen visas när appen når ditt ark.</p>`;
-      document.getElementById("recentList").innerHTML = noSheetHtml();
+      renderRecent(noSheetHtml());
     } else if (e.authExpired) {
       // Den sparade inloggningen godtogs inte längre: tillbaka till startsidan.
       clearSession();
@@ -1072,7 +1078,10 @@ function signOut() {
   spreadsheetId = null;
   spreadsheetTitle = "";
   rowCache = {};
+  recent = null;
+  recentRun++;     // en läsning som pågår gäller inte längre
   allRows = null;
+  allRowsWanted++;
   lastStatsJson = null;
   setSheetProblem(null);
   hideReauthBanner();
@@ -1135,9 +1144,10 @@ let signOutCount = 0;  // avbryter en anslutning som pågår vid utloggning
 async function connectSheet(id) {
   while (connectRun) await connectRun.catch(() => {});
   const run = connectRun = runConnect(id);
-  try { await run; } finally { connectRun = null; }
+  updateQueueBadge();
+  try { await run; } finally { connectRun = null; updateQueueBadge(); }
   const n = await trySyncQueue();
-  if (n) showToast("Köade pass synkade!", false);
+  if (n) showToast("Väntande pass är skickade!", false);
   else refreshData();
 }
 
@@ -1190,7 +1200,10 @@ async function runConnect(id) {
   formReady = true;
   saveOfflineData();
   rowCache = {};
+  recent = null;
+  recentRun++;     // en läsning som pågår gäller inte längre
   allRows = null;
+  allRowsWanted++;
   lastStatsJson = null;
   setSheetProblem(null);
   checkTrashed();
@@ -1371,9 +1384,11 @@ async function sheetsFetch(path, { timeout, statusOnly, ...options } = {}) {
         ...(options.headers || {})
       }
     });
+    setContactLost(false);
     if (!res.ok) body = await res.json().catch(() => ({}));
     else body = statusOnly ? {} : await res.json();
   } catch (e) {
+    setContactLost(true);
     throw Object.assign(new Error("Ingen kontakt med Google. Kontrollera uppkopplingen."), { offline: true });
   } finally {
     clearTimeout(timer);
@@ -1587,43 +1602,106 @@ function saveWeapons(list) {
   return p;
 }
 
-// ---------- Radcache (för redigering) ----------
+// ---------- Radcache ----------
 // radnummer (1-indexerat i arket) -> normaliserad rad, så som den såg ut när
-// den senast lästes. Fylls av både Senaste och Kalendern. assertRowUnchanged
-// jämför mot arket innan något skrivs, så en inaktuell post är ofarlig.
+// den senast lästes. Fylls av både Senaste och Kalendern och används för att
+// föreslå enhet per vapen.
 let rowCache = {};
 
 // ---------- Senaste pass ----------
-async function loadRecent() {
+// Listan består av väntande pass, det som senast lästes från arket och en text
+// om läget. Det lästa ligger kvar medan listan uppdateras och om det misslyckas.
+const LOADING_HTML = `<p class="muted small">Laddar...</p>`;
+let recent = null;             // { rows: [{ row, rowNumber }], at: "10:42" }, null = inte läst
+let recentNote = LOADING_HTML; // texten under passen
+let recentRun = 0;             // bara den senast startade läsningen får visas
+
+function clockNow() {
+  return new Date().toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
+}
+
+function renderRecent(note = recentNote) {
+  recentNote = note;
   const list = document.getElementById("recentList");
-  if (!appReady) { list.innerHTML = noSheetHtml(); return; }
-  list.innerHTML = `<p class="muted small">Laddar...</p>`;
+  const rows = recent ? recent.rows : [];
+  list.innerHTML = getQueue().slice().reverse().map(queuedCards).join("") +
+    rows.map(r => rowToCard(r.row, r.rowNumber)).join("") + note;
+  wireCardClicks(list, rows);
+}
+
+async function loadRecent() {
+  if (!appReady) return renderRecent(noSheetHtml());
+  const run = ++recentRun;
+  const btn = document.getElementById("refreshBtn");
+  btn.textContent = "Uppdaterar...";
+  renderRecent(recent ? "" : LOADING_HTML);
+  let note = "";
   try {
     // Arket sorteras nyast-först vid varje loggning (se sortSheetByDateDesc),
     // så rad 2–9 är de åtta senaste.
-    const rows = await readLogRows("A2:H9");
-    const cards = [];
-    rows.forEach((row, i) => {
-      if (row.every(c => !c.trim())) return;
-      const rowNumber = i + 2;
-      rowCache[rowNumber] = row;
-      cards.push(rowToCard(row, rowNumber));
-    });
-    if (cards.length === 0) {
-      list.innerHTML = `<p class="muted small">Inga pass loggade ännu.</p>`;
-      return;
+    const read = (await readLogRows("A2:H9"))
+      .map((row, i) => ({ row, rowNumber: i + 2 }))
+      .filter(r => r.row.some(c => c.trim()));
+    if (run !== recentRun) return;
+    read.forEach(r => { rowCache[r.rowNumber] = r.row; });
+    recent = { rows: read, at: clockNow() };
+    if (read.length === 0 && getQueue().length === 0) {
+      note = `<p class="muted small">Inga pass än. Välj vapen och logga ditt första.</p>`;
     }
-    list.innerHTML = cards.join("");
-    wireCardClicks(list);
   } catch (e) {
-    list.innerHTML = `<p class="muted small">Kunde inte hämta: ${escapeHtml(e.message)}</p>`;
+    if (run !== recentRun) return;
+    note = readErrorHtml(e, recent && recent.at);
   }
+  btn.textContent = "Uppdatera";
+  renderRecent(note);
 }
 
-function wireCardClicks(container) {
-  container.querySelectorAll(".recent-item").forEach(el => {
-    el.addEventListener("click", () => openEditOverlay(parseInt(el.dataset.row, 10)));
+// Vad som hände när arket inte gick att läsa. "at" är när det som fortfarande
+// visas hämtades, tomt om inget visas.
+function readErrorHtml(e, at) {
+  if (!e.offline && !e.authExpired) console.warn("Läsning av arket:", e);
+  if (!at) {
+    return e.offline || e.authExpired ? noSheetHtml()
+      : `<p class="muted small">Kunde inte hämta dina pass. Försök igen om en stund.</p>`;
+  }
+  return `<p class="muted small">${e.authExpired ? "Logga in för att uppdatera." : "Kunde inte uppdatera."} Visar passen från ${at}.</p>`;
+}
+
+// Korten öppnar det pass de visar. rowCache kan ha lästs om sedan listan
+// ritades, och då kan samma radnummer vara ett annat pass.
+function wireCardClicks(container, rows) {
+  container.querySelectorAll(".recent-item[data-row]").forEach(el => {
+    const rowNumber = parseInt(el.dataset.row, 10);
+    const shown = rows.find(r => r.rowNumber === rowNumber);
+    el.addEventListener("click", () => openEditOverlay(rowNumber, shown.row));
   });
+}
+
+// Pass i kön, ett kort per rad. De går inte att öppna: raden kan redan vara
+// på väg till arket.
+function queuedCards(item) {
+  return item.rows.map(raw => {
+    const row = queuedRow(raw);
+    const line3 = medalLine(row[6], row[7]);
+    return `
+    <div class="recent-item recent-item--waiting">
+      <span class="recent-date">${escapeHtml(row[0])}</span>
+      <span class="recent-body">
+        <span class="recent-activity" style="display:block">${escapeHtml(row[1])}</span>
+        ${row[2] || row[3] ? `<span class="recent-detail muted" style="display:block">${escapeHtml([row[2], row[3]].filter(Boolean).join(" · "))}</span>` : ""}
+        ${line3 ? `<span class="recent-detail muted" style="display:block">${medalDot(row[7])}${escapeHtml(line3)}</span>` : ""}
+        ${row[5] ? `<span class="recent-note muted" style="display:block">${escapeHtml(row[5])}</span>` : ""}
+        <span class="recent-waiting" style="display:block">I telefonen, inte i arket än</span>
+      </span>
+    </div>`;
+  }).join("");
+}
+
+// Köad rad som åtta texter, utan apostrofen som skyddar resultatet i arket.
+function queuedRow(raw) {
+  const row = Array.from({ length: 8 }, (_, i) => String(raw[i] === undefined || raw[i] === null ? "" : raw[i]));
+  row[6] = row[6].replace(/^'/, "");
+  return row;
 }
 
 function medalDot(medal) {
@@ -1654,12 +1732,23 @@ function escapeHtml(s) {
 }
 
 // ---------- Hela loggboken (kalender, statistik) ----------
+// Efter en ändring ligger det gamla kvar tills en ny läsning har lyckats.
+// allRowsWanted räknas upp vid varje ändring; är allRowsRead lägre är det som
+// visas inaktuellt.
+let allRowsWanted = 0;
+let allRowsRead = -1;
+let allRowsAt = "";
 let allRows = null;         // [{ row, rowNumber }], null = inte läst än
 let allRowsLoading = null;  // pågående läsning, så att flera anrop delar samma
 
+function allRowsFresh() {
+  return allRows !== null && allRowsRead === allRowsWanted;
+}
+
 async function ensureAllRows() {
-  if (allRows) return allRows;
+  if (allRowsFresh()) return allRows;
   if (!allRowsLoading) {
+    const wanted = allRowsWanted;
     allRowsLoading = (async () => {
       try {
         const rows = await readLogRows("A2:H");
@@ -1671,6 +1760,8 @@ async function ensureAllRows() {
           parsed.push({ row, rowNumber });
         });
         allRows = parsed;
+        allRowsRead = wanted;
+        allRowsAt = clockNow();
         return parsed;
       } finally {
         allRowsLoading = null;
@@ -1696,14 +1787,17 @@ async function loadCalendar() {
   ensureCalendarState();
   renderCalendar(); // rita direkt (tomt eller med tidigare data)
   if (!appReady) { document.getElementById("calDayList").innerHTML = noSheetHtml(); return; }
-  if (allRows) return;
+  if (allRowsFresh()) return;
 
-  document.getElementById("calDayList").innerHTML = `<p class="muted small">Laddar...</p>`;
+  if (!allRows) document.getElementById("calDayList").innerHTML = LOADING_HTML;
   try {
     await ensureAllRows();
   } catch (e) {
-    document.getElementById("calDayList").innerHTML =
-      `<p class="muted small">Kunde inte hämta: ${escapeHtml(e.message)}</p>`;
+    const note = readErrorHtml(e, allRows && allRowsAt);
+    if (allRows) {
+      renderCalendar();
+      document.getElementById("calDayList").insertAdjacentHTML("beforeend", note);
+    } else document.getElementById("calDayList").innerHTML = note;
     return;
   }
   if (currentView === "calendar") renderCalendar();
@@ -1798,7 +1892,7 @@ function renderCalendar() {
     return;
   }
   list.innerHTML = dayRows.map(r => rowToCard(r.row, r.rowNumber)).join("");
-  wireCardClicks(list);
+  wireCardClicks(list, dayRows);
 }
 
 // ---------- Statistik ----------
@@ -1937,7 +2031,11 @@ async function loadStats() {
   try {
     rows = await ensureAllRows();
   } catch (e) {
-    list.innerHTML = `<p class="muted small">Kunde inte hämta: ${escapeHtml(e.message)}</p>`;
+    const note = readErrorHtml(e, allRows && allRowsAt);
+    if (allRows) {
+      renderStats(computeStats(allRows));
+      list.insertAdjacentHTML("beforeend", note);
+    } else list.innerHTML = note;
     return;
   }
   if (currentView !== "stats") return;
@@ -2094,16 +2192,45 @@ function removeQueued(id) {
 }
 
 function updateQueueBadge() {
-  const row = document.getElementById("queueRow");
-  const n = getQueue().length;
-  if (n === 0) {
-    row.classList.add("hidden");
-    return;
+  const queue = getQueue();
+  document.getElementById("queueRow").classList.toggle("hidden", queue.length === 0);
+  if (queue.length > 0) {
+    document.getElementById("queueTitle").textContent = queue.length === 1
+      ? queuedTitle(queue[0].rows) : `${queue.length} pass i telefonen`;
+    document.getElementById("queueStatus").textContent = queueStatus(queue.length);
   }
-  row.textContent = n === 1
-    ? "1 pass väntar på synk"
-    : `${n} pass väntar på synk`;
-  row.classList.remove("hidden");
+  renderRecent();
+}
+
+function queuedTitle(rows) {
+  const [, activity, weapon, amount] = queuedRow(rows[0]);
+  return (rows.length > 1 ? [activity, `${rows.length} vapen`] : [activity, weapon, amount])
+    .filter(Boolean).join(" · ");
+}
+
+// Var passen är och vad som krävs för att de ska skickas.
+function queueStatus(n) {
+  const e = lastSyncError;
+  const here = n === 1 ? "I telefonen. " : "";
+  if (!tokenIsValid()) return here + "Skickas när du har loggat in.";
+  if (contactLost) return here + "Skickas när du har täckning.";
+  if (syncRun || connectRun) return "Sparat i telefonen. Skickar...";
+  if (e && isSheetUnreachable(e)) return here + "Appen kommer inte åt arket. Se Meny → Ark.";
+  if (e && e.status && e.status !== 429 && e.status < 500) return here + "Arket tog inte emot. Appen försöker igen.";
+  return here + "Skickas när du har täckning.";
+}
+
+// ---------- Kontakt ----------
+// Bygger på hur anropen till arket faktiskt går. Webbläsarens egen signal
+// används bara åt ena hållet: "offline" stämmer, "online" lovar ingenting.
+let contactLost = false;
+
+function setContactLost(lost) {
+  if (lost === contactLost) return;
+  contactLost = lost;
+  document.querySelector(".topbar").classList.toggle("no-contact", lost);
+  document.querySelector(".contact-label").textContent = lost ? "Utan kontakt" : "";
+  updateQueueBadge();
 }
 
 // Returnerar passets id, eller null om enheten inte kunde spara det.
@@ -2163,7 +2290,10 @@ let lastSyncError = null; // varför kön inte tömdes, null = den tömdes
 // Skickar kön och returnerar antalet skickade pass.
 function trySyncQueue() {
   if (!appReady || !tokenIsValid() || !spreadsheetId || connectRun) return Promise.resolve(0);
-  if (!syncRun) syncRun = runSync().finally(() => { syncRun = null; });
+  if (!syncRun) {
+    syncRun = runSync().finally(() => { syncRun = null; updateQueueBadge(); });
+    updateQueueBadge();
+  }
   return syncRun;
 }
 
@@ -3166,14 +3296,14 @@ function setMode(mode) {
 
 // ---------- Toast ----------
 let toastTimer;
-function showToast(msg, isError) {
+function showToast(msg, isError, ms = isError ? 4500 : 2800) {
   const toast = document.getElementById("toast");
   toast.textContent = msg;
   toast.classList.remove("toast-error", "toast-success");
   toast.classList.add(isError ? "toast-error" : "toast-success");
   toast.classList.add("visible");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("visible"), isError ? 4500 : 2800);
+  toastTimer = setTimeout(() => toast.classList.remove("visible"), ms);
 }
 
 // ---------- Återställ formulär ----------
@@ -3195,9 +3325,7 @@ function resetForm() {
 let editingRow = null;
 let editingOriginal = null; // passet så som det såg ut när det öppnades
 
-function openEditOverlay(rowNumber) {
-  const row = rowCache[rowNumber];
-  if (!row) return;
+function openEditOverlay(rowNumber, row) {
   editingRow = rowNumber;
   editingOriginal = row.slice();
   const [date, activity, weapon, amount, location, note] = row;
@@ -3274,7 +3402,6 @@ function handleEditError(e) {
   showToast(e.rowChanged ? e.message : "Ett fel uppstod: " + e.message, true);
   if (e.rowChanged) {
     closeEditOverlay();
-    allRows = null;
     refreshData();
   }
 }
@@ -3327,7 +3454,6 @@ async function saveEditedRow() {
   showToast("Passet uppdaterat!", false);
   editBusy = false;
   closeEditOverlay();
-  allRows = null;
   rowCache = {};
   refreshData();
   btn.disabled = false;
@@ -3364,7 +3490,6 @@ async function deleteEditedRow() {
     });
     showToast("Passet raderat.", false);
     closeEditOverlay();
-    allRows = null;
     rowCache = {};
     refreshData();
   } catch (e) {
@@ -3745,7 +3870,7 @@ async function reportLogged(id) {
     showReauthBanner();
     return showToast(saved + "Skickas när du har loggat in.", false);
   }
-  showToast("Loggar...", false);
+  showToast("Loggar...", false, LOG_WAIT_MS + 1000); // ligger kvar tills svaret ersätter det
   if (!appReady) resume();
   const sync = (async () => {
     if (connectRun) await connectRun.catch(() => {});
@@ -3765,6 +3890,6 @@ async function reportLogged(id) {
     showToast(saved + "Arket tog inte emot det: " + e.message, true);
   } else {
     showToast(saved + "Skickas när täckningen är bättre.", false);
-    sync.then(() => { if (!waiting()) showToast("Köade pass synkade!", false); });
+    sync.then(() => { if (!waiting()) showToast("Väntande pass är skickade!", false); });
   }
 }
