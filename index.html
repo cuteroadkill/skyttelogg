@@ -57,6 +57,7 @@
         <span class="brand-text">Skyttelogg</span>
         <span id="channelTag" class="channel-tag hidden"></span>
       </div>
+      <span class="contact-label" role="status"></span>
     </div>
   </header>
 
@@ -168,8 +169,14 @@
           </div>
         </div>
 
-        <div id="queueRow" class="queue-row hidden"></div>
-        <button id="logBtn" class="btn btn-primary log-btn" disabled>Välj vapen för att logga</button>
+        <!-- Fast ovanför bottenmenyn, så att väntande pass syns på alla skärmar -->
+        <div class="log-dock">
+          <div id="queueRow" class="queue-row hidden">
+            <span id="queueTitle" class="queue-title"></span>
+            <span id="queueStatus" class="queue-status"></span>
+          </div>
+          <button id="logBtn" class="btn btn-primary log-btn" disabled>Välj vapen för att logga</button>
+        </div>
 
         <!-- Senaste loggningar -->
         <div class="section-row section-row--spaced">
