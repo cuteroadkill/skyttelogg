@@ -269,8 +269,9 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   margin: 0 auto;
   z-index: 35;
 }
-/* Täckande yta bakom knapp och meny: radernas stora text ska inte synas i
-   mellanrummen. Överkanten tonar ut som under toppfältet. */
+/* Täckande yta bakom knappen och ned till menyns överkant: radernas stora text
+   ska inte synas i mellanrummet. Under menyn tar den slut, så att glaset har
+   något att släppa igenom. Överkanten tonar ut som under toppfältet. */
 .log-dock::before {
   content: '';
   position: absolute;
@@ -278,7 +279,7 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   top: -26px;
   left: calc(50% - 50vw);
   right: calc(50% - 50vw);
-  bottom: calc(-92px - env(safe-area-inset-bottom, 0px));
+  bottom: -14px;
   background: linear-gradient(transparent, var(--bg) 18px);
   pointer-events: none;
 }
@@ -972,6 +973,32 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
 .menu-label--stack { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; }
 .menu-sub { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-meta { font-size: 12.5px; color: var(--text-muted); }
+.menu-row--sun { display: block; padding: 12px 16px 14px; cursor: default; }
+.menu-row--sun:active { background: none; }
+.sun-head { display: flex; align-items: center; gap: 14px; }
+.sun-head .menu-label--stack { padding: 0; }
+.sun-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 10px;
+  padding: 4px;
+  background: var(--surface-raised);
+  border-radius: var(--radius);
+}
+.sun-btn {
+  min-height: 44px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sun-btn.active { background: var(--surface-high); color: var(--text); box-shadow: inset 0 -3px 0 var(--text); }
 .menu-swatch { width: 14px; height: 14px; border-radius: 50%; background: var(--brass); }
 .menu-chev { color: var(--brass); font-size: 18px; }
 .menu-chev--ext { font-size: 15px; }
@@ -1345,6 +1372,43 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   border-color: var(--danger);
 }
 
+/* ---------- Ny version ---------- */
+.update-bar {
+  position: fixed;
+  top: calc(56px + env(safe-area-inset-top, 0px));
+  left: 16px;
+  right: 16px;
+  max-width: 408px;
+  margin: 0 auto;
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 4px 0 16px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--card-radius);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  font-size: 14px;
+  font-weight: 600;
+}
+.update-bar button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  color: var(--brass);
+  font: inherit;
+  cursor: pointer;
+}
+.update-bar--waiting { visibility: hidden; }
+/* Startsidan saknar toppfält, och sessionsraden ligger på samma plats */
+body:has(#signedOutView:not(.hidden)) .update-bar,
+body:has(#reauthBanner:not(.hidden)) .update-bar { display: none; }
+body:has(#updateBar:not(.hidden)) #appView { padding-top: 58px; }
+
 /* Raden täcker inte formuläret, eftersom den kan ligga kvar länge utan nät */
 body:has(#reauthBanner:not(.hidden)) #appView { padding-top: 58px; }
 
@@ -1365,9 +1429,106 @@ body:has(#reauthBanner:not(.hidden)) #appView { padding-top: 58px; }
 
 /* Glas används bara på det som svävar över rörligt innehåll */
 @media (prefers-reduced-transparency: reduce) {
-  .bottom-nav, .toast, .reauth-banner {
+  .bottom-nav, .toast, .reauth-banner, .update-bar {
     background: var(--glass-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
+
+/* ---------- Solläge ---------- */
+/* Svartvitt med tjockare linjer, för starkt solljus. Svart eller ljust väljs i
+   Meny och sätts som data-sun på <html>. Allt är antingen --bg eller --text:
+   ytor skiljs med linjer, valt läge är omvänt och färgprickar blir ord eller
+   former. !important behövs mot accentfärgen, som app.js skriver direkt på
+   <html>. */
+:root[data-sun] {
+  --surface: var(--bg);
+  --surface-raised: var(--bg);
+  --surface-high: var(--bg);
+  --line-soft: var(--text);
+  --text-secondary: var(--text);
+  --text-muted: var(--text);
+  --text-faint: var(--text);
+  --brass: var(--text) !important;
+  --brass-dim: var(--text) !important;
+  --brass-rgb: var(--bg-rgb) !important;
+  --on-accent: var(--bg);
+  --danger: var(--text);
+  --danger-rgb: var(--bg-rgb);
+  --success: var(--text);
+  --medal-gold: var(--text);
+  --medal-silver: var(--text);
+  --medal-bronze: var(--text);
+  --medal-gold-rgb: var(--bg-rgb);
+  --medal-silver-rgb: var(--bg-rgb);
+  --medal-bronze-rgb: var(--bg-rgb);
+  --glass: var(--bg);
+  --glass-solid: var(--bg);
+  --glass-blur: none;
+  --glass-line: var(--text);
+  --glass-on: var(--text);
+}
+:root[data-sun="black"] { --bg: #050608; --bg-rgb: 5, 6, 8; --text: #FFFFFF; }
+:root[data-sun="light"] { --bg: #FFFFFF; --bg-rgb: 255, 255, 255; --text: #050608; }
+
+/* Linjer */
+[data-sun] :is(.menu-group, .export-card, .install-card, .install-step, .inapp-card, .news-item,
+  .current-sheet, .problem-box, .file-card, .input, .round-btn, .btn-secondary, .btn-danger,
+  .medal-switch, .line-choice, .sun-switch, .weapon-btn, .weapon-box-input, .step-btn, .unit-pill,
+  .version-btn, .menu-new, .channel-tag, .bottom-nav, .toast, .reauth-banner, .update-bar) {
+  border: 2px solid var(--text);
+}
+[data-sun] .weapon-btn--custom { border-style: dashed; }
+[data-sun] :is(.line, .menu-row:not(:last-child), .weapon-manage-row:not(:last-child)) { border-bottom-width: 2px; border-bottom-color: var(--text); }
+[data-sun] :is(.recent-item, .stat-row, .medal-card) { border-top-width: 2px; }
+[data-sun] .overlay-panel { border: 2px solid var(--text); border-bottom: none; }
+[data-sun] .weapon-manage-row.dragging { outline: 2px solid var(--text); }
+[data-sun] :is(.bottom-nav, .reauth-banner, .weapon-manage-row.dragging) { box-shadow: none; }
+[data-sun] :is(.menu-icon, .export-card-icon, .file-card-icon, .weapon-hide-btn svg) { stroke-width: 2.4; }
+
+/* Text */
+[data-sun] :is(.muted, .section-title, .section-meta, .summary-label, .summary-cap, .stats-note,
+  .recent-date, .recent-detail, .stat-num, .stat-num small, .stat-last, .stat-cols, .confirm-text,
+  .export-card-text, .queue-status, .install-text, .news-content li) { font-weight: 500; }
+[data-sun] :is(.nav-btn, .menu-row, .menu-meta, .menu-sub, .cal-weekdays span, .cal-legend, .field-group label,
+  .field-label, .medal-btn, .medal-year, .medal-year-label, .weapon-btn, .weapon-box-unit, .overlay-panel .input,
+  .text-btn, .section-title, .weapon-manage-name, .confirm-subject) { font-weight: 600; }
+[data-sun] :is(.recent-activity, .stat-name, .stat-num b, .overlay-panel h2) { font-weight: 700; }
+[data-sun] .summary-num { font-weight: 650; }
+[data-sun] :is(.menu-meta, .menu-sub, .section-meta, .summary-label, .stats-note, .cal-weekdays span, .cal-legend,
+  .field-group label, .field-label, .weapon-box-unit, .export-card-text) { font-size: 13px; }
+[data-sun] .input::placeholder { font-weight: 400; }
+
+/* Valt läge och knappar som inte går att trycka på */
+[data-sun] :is(.mode-btn, .date-chip, .sun-btn, .medal-btn, .overlay-panel .medal-btn).active:not(#_) {
+  background: var(--text);
+  color: var(--bg);
+  border-color: transparent;
+  box-shadow: none;
+}
+[data-sun] .nav-btn.active, [data-sun] .nav-btn.active svg { color: var(--bg); }
+[data-sun] .nav-btn.active .nav-alert { background: var(--bg); }
+[data-sun] .btn-primary:disabled { opacity: 1; background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
+[data-sun] .input:focus { outline: 2px solid var(--text); outline-offset: 2px; }
+[data-sun] .line:has(.line-input:focus) { box-shadow: 0 2px 0 var(--text); }
+
+/* Kalender: form i stället för färg */
+[data-sun] .cal-num { font-size: 15px; font-weight: 650; border-width: 2px; }
+[data-sun] .cal-day--outside .cal-num { font-size: 12px; font-weight: 400; }
+[data-sun] .cal-day--selected .cal-num { background: var(--text); color: var(--bg); }
+[data-sun] .cal-day--selected.cal-day--today .cal-num { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+[data-sun] .dot--training { width: 8px; height: 8px; }
+[data-sun] .dot--competition { width: 9px; height: 9px; border-radius: 0; }
+[data-sun] .dot--other { width: 9px; height: 9px; border-width: 2px; }
+
+/* Medaljer: orden blir kolumnrubriker */
+[data-sun] .medal-dot { display: none; }
+[data-sun] .medal-legend { gap: 0; font-size: 13px; font-weight: 600; margin-right: 6px; }
+[data-sun] .medal-legend > span { width: 52px; justify-content: flex-end; }
+[data-sun] .medal-year, [data-sun] .medal-year-label { font-size: 15px; }
+[data-sun] .medal-count--zero { font-weight: 400; }
+
+[data-sun] .menu-swatch { display: none; }
+[data-sun] .weapon-remove-btn { font-size: 20px; font-weight: 700; }
+[data-sun] .toast-error::before { content: '!'; width: auto; height: auto; background: none; font-weight: 800; }

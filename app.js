@@ -71,6 +71,7 @@ const THEME_KEY = "msf_theme";
 const LOCAL_SHEET_KEY = "msf_spreadsheet_id";
 const QUEUE_KEY = "msf_pending_queue";
 const OFFLINE_KEY = "skyttelogg_offline"; // vapenlista m.m. så att formuläret fungerar utan nät
+const SUN_KEY = "skyttelogg_sunmode"; // "black" eller "light", saknas när solläget är av
 const LOCATION_KEY = "skyttelogg_location";
 const SESSION_KEY = "skyttelogg_session";  // sparad inloggning, högst en timme
 const KNOWN_KEY = "skyttelogg_known";      // inloggad förut på enheten, ej utloggad
@@ -244,6 +245,7 @@ function loadScriptOnce(src) {
 document.addEventListener("DOMContentLoaded", () => {
   renderVersion();
   loadSavedTheme();
+  applySunMode(localStorage.getItem(SUN_KEY));
   setLogDate("today");
   wireDatePicker("editDateInput", "editDateDisplay");
   wireDatePicker("exportFromInput", "exportFromDisplay");
@@ -487,7 +489,7 @@ function hideAllPanels() {
 // <dialog> går inte att använda: Googles filväljare skulle hamna bakom den.
 function updateInert() {
   const top = [...document.querySelectorAll(".overlay:not(.hidden)")].pop();
-  document.querySelectorAll(".topbar, #signedOutView, #appView, #bottomNav, .overlay")
+  document.querySelectorAll(".topbar, #updateBar, #signedOutView, #appView, #bottomNav, .overlay")
     .forEach(el => { el.inert = !!top && el !== top; });
 }
 
@@ -764,6 +766,9 @@ function wireStaticEvents() {
 
   // Meny → Tema
   document.getElementById("menuThemeBtn").addEventListener("click", openThemeOverlay);
+  document.querySelectorAll(".sun-btn").forEach(btn => {
+    btn.addEventListener("click", () => selectSunMode(btn.dataset.sunMode));
+  });
   document.getElementById("themeCloseBtn").addEventListener("click", closeThemeOverlay);
   wireBackdropClose("themeOverlay", closeThemeOverlay);
 
@@ -2370,6 +2375,12 @@ function weekdayName(iso) {
   return s[0].toUpperCase() + s.slice(1);
 }
 
+// Har användaren börjat fylla i ett pass? Används även av update.js.
+function formStarted() {
+  return weaponLines.length > 0 ||
+    ["noteInput", "activityTypeInput"].some(id => document.getElementById(id).value.trim());
+}
+
 // Appen kan ligga öppen i bakgrunden över midnatt. Då får raden inte säga Idag
 // om gårdagen. Ett tomt formulär följer med till den nya dagen, ett påbörjat
 // behåller sitt datum och visar rätt dag.
@@ -2377,9 +2388,7 @@ function refreshLogDate() {
   const wasToday = document.getElementById("dateLineDay").textContent === "Idag";
   const iso = document.getElementById("dateInput").value;
   if (wasToday && iso === todayLocalStr()) return;
-  const started = weaponLines.length > 0 ||
-    ["noteInput", "activityTypeInput"].some(id => document.getElementById(id).value.trim());
-  if (wasToday && !started) setLogDate("today");
+  if (wasToday && !formStarted()) setLogDate("today");
   else setLogDate("custom", iso);
 }
 
@@ -2641,6 +2650,7 @@ function updateLogButton() {
   }
   document.getElementById("resultBlocked").classList.toggle("hidden",
     currentMode !== "competition" || resultColumnsFree || weaponLines.length === 0);
+  document.dispatchEvent(new Event("formchange")); // update.js
 }
 
 // ---------- Medaljväljare ----------
@@ -2759,6 +2769,34 @@ function loadSavedTheme() {
     const t = THEMES.find(t => t.id === saved.id);
     if (t) applyThemeColors(t.hex, t.dim, t.rgb, t.id);
   }
+}
+
+// ---------- Solläge ----------
+// Svartvitt i hela appen. Färgerna finns i style.css, under data-sun på <html>.
+// theme-color är telefonens statusfält.
+const SUN_BAR_COLOR = { black: "#050608", light: "#FFFFFF" };
+const DEFAULT_BAR_COLOR = document.querySelector('meta[name="theme-color"]').content;
+
+function applySunMode(mode) {
+  if (!SUN_BAR_COLOR[mode]) mode = "";
+  if (mode) document.documentElement.dataset.sun = mode;
+  else delete document.documentElement.dataset.sun;
+  document.querySelector('meta[name="theme-color"]').content = SUN_BAR_COLOR[mode] || DEFAULT_BAR_COLOR;
+  document.querySelectorAll(".sun-btn").forEach(btn => {
+    const active = btn.dataset.sunMode === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  document.getElementById("menuThemeSun").classList.toggle("hidden", !mode);
+  document.getElementById("themeSunNote").classList.toggle("hidden", !mode);
+}
+
+function selectSunMode(mode) {
+  applySunMode(mode);
+  try {
+    if (mode) localStorage.setItem(SUN_KEY, mode);
+    else localStorage.removeItem(SUN_KEY);
+  } catch (e) { /* gäller tills appen stängs */ }
 }
 
 function renderThemeSwatches() {
