@@ -123,49 +123,66 @@
           </div>
         </div>
 
-        <h2 class="section-title">Nytt pass</h2>
-        <div class="card">
-          <div class="date-chips" role="group" aria-label="Datum">
-            <button type="button" id="dateTodayBtn" class="date-chip active">Idag</button>
-            <button type="button" id="dateYesterdayBtn" class="date-chip">Igår</button>
-            <button type="button" id="datePickBtn" class="date-chip">Välj datum</button>
+        <!-- Raden: formuläret har samma form som raderna i arket. Rader med pil
+             fälls ut, en åt gången. Varje valt vapen blir en egen rad. -->
+        <div id="logForm" class="log-form" role="group" aria-label="Nytt pass">
+          <div id="dateLine" class="line">
+            <button type="button" id="dateLineBtn" class="line-btn" aria-expanded="false" aria-controls="datePanel">
+              <span id="dateLineDay" class="line-main">Idag</span>
+              <span id="dateLineDate" class="line-side"></span>
+              <svg class="line-chev" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5"></path></svg>
+            </button>
+            <!-- Utanför panelen: fältet måste finnas kvar medan datumväljaren är öppen -->
             <input type="date" id="dateInput" class="date-input-hidden" tabindex="-1" aria-hidden="true">
+            <div id="datePanel" class="line-panel">
+              <div class="line-choice" role="group" aria-label="Datum">
+                <button type="button" id="dateTodayBtn" class="date-chip" aria-pressed="true">Idag</button>
+                <button type="button" id="dateYesterdayBtn" class="date-chip" aria-pressed="false">Igår</button>
+                <button type="button" id="datePickBtn" class="date-chip" aria-pressed="false">Välj datum</button>
+              </div>
+            </div>
           </div>
 
-          <div class="mode-switch" role="tablist" aria-label="Typ av pass">
-            <button type="button" class="mode-btn active" data-mode="training" role="tab" aria-selected="true">Träning</button>
-            <button type="button" class="mode-btn" data-mode="competition" role="tab" aria-selected="false">Tävling</button>
-            <button type="button" class="mode-btn" data-mode="other" role="tab" aria-selected="false">Annat</button>
+          <div id="modeLine" class="line">
+            <button type="button" id="modeLineBtn" class="line-btn" aria-expanded="false" aria-controls="modePanel">
+              <span id="modeLineName" class="line-main">Träning</span>
+              <svg class="line-chev" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5"></path></svg>
+            </button>
+            <div id="modePanel" class="line-panel">
+              <div class="line-choice" role="group" aria-label="Typ av pass">
+                <button type="button" class="mode-btn active" data-mode="training" aria-pressed="true">Träning</button>
+                <button type="button" class="mode-btn" data-mode="competition" aria-pressed="false">Tävling</button>
+                <button type="button" class="mode-btn" data-mode="other" aria-pressed="false">Annat</button>
+              </div>
+            </div>
           </div>
 
           <!-- Annan aktivitet -->
-          <div id="otherActivityBlock" class="field-group field-group--last hidden">
-            <label for="activityTypeInput">Aktivitet</label>
-            <input type="text" id="activityTypeInput" class="input" placeholder="Vad gäller det? (t.ex. Funktionär, Städdag)">
+          <div id="otherActivityBlock" class="line hidden">
+            <label class="line-field">
+              <input type="text" id="activityTypeInput" class="line-input" placeholder="Vad gäller det?">
+              <span class="line-tag">Aktivitet</span>
+            </label>
           </div>
-        </div>
 
-        <!-- Vapenlista -->
-        <div id="weaponBlock">
-          <h2 class="section-title">Vapen</h2>
-          <div id="weaponList" class="weapon-grid"></div>
-        </div>
-
-        <!-- Resultat och medalj: bara för Tävling, en post per valt vapen -->
-        <div id="resultBlock" class="hidden">
-          <h2 class="section-title">Resultat <span class="section-hint">· valfritt</span></h2>
-          <div id="resultList" class="card result-card"></div>
-        </div>
-
-        <h2 class="section-title">Detaljer</h2>
-        <div class="card">
-          <div class="field-group">
-            <label for="locationInput">Plats / Förening</label>
-            <input type="text" id="locationInput" class="input" placeholder="Skjutbana">
+          <!-- Valda vapen som rader, övriga som knappar under -->
+          <div id="weaponBlock">
+            <div id="weaponLines"></div>
+            <p id="resultBlocked" class="result-blocked hidden">Kolumn G och H i ditt ark används redan till annat, så resultat och medalj kan inte sparas. Töm kolumnerna och öppna appen igen för att använda funktionen.</p>
+            <div id="weaponList" class="weapon-grid" role="group" aria-label="Välj vapen"></div>
           </div>
-          <div class="field-group field-group--last">
-            <label for="noteInput">Notering</label>
-            <input type="text" id="noteInput" class="input" placeholder="Valfri notering">
+
+          <div class="line">
+            <label class="line-field">
+              <input type="text" id="locationInput" class="line-input" placeholder="Skjutbana">
+              <span class="line-tag">Plats</span>
+            </label>
+          </div>
+          <div class="line">
+            <label class="line-field">
+              <input type="text" id="noteInput" class="line-input" placeholder="Notering">
+              <span class="line-tag line-tag--filled">Notering</span>
+            </label>
           </div>
         </div>
 

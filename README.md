@@ -25,8 +25,9 @@ Drive. Appen har ingen egen server och ingen egen databas.
 
 Appen har en bottenmeny med fyra flikar:
 
-- **Logga** — startvyn. Datum (dagens är förvalt), typ av pass, vapen och
-  antal, plats, notering, **Logga pass**, och under det de senaste passen.
+- **Logga** — startvyn. Formuläret har samma form som raderna i arket: datum
+  (dagens är förvalt), typ av pass, en rad per vapen med antal, plats och
+  notering. Under **Logga pass** finns de senaste passen.
   Tryck på ett pass för att redigera eller radera det.
 - **Kalender** — månadsvy med en prick per aktivitetstyp och dag (ljus =
   träning, större i accentfärg = tävling, grå ring = annat), antal dagar per
