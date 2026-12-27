@@ -674,6 +674,22 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
 .medal-dot--silver { background: var(--medal-silver); }
 .medal-dot--bronze { background: var(--medal-bronze); }
 
+/* Göms medan ett pass fylls i: listan tonas ut först och släpper sedan sin höjd */
+.recent-block {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: opacity 0.28s var(--ease-out), transform 0.28s var(--ease-out);
+}
+.recent-inner { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.recent-block--away {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(20px);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease-out, transform 0.18s ease-in, grid-template-rows 0s 0.18s, visibility 0s 0.18s;
+}
+
 .recent-item {
   display: flex;
   gap: 14px;
