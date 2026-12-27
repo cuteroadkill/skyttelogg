@@ -91,6 +91,9 @@ body {
   border-radius: 50%;
   background: var(--brass);
 }
+/* Ingen anslutning: fylld prick blir ring, och texten säger varför */
+.contact-label { margin-left: auto; font-size: 13.5px; font-weight: 600; }
+.no-contact .brand-mark { background: none; border: 2px solid var(--brass); }
 .channel-tag {
   font-family: var(--font);
   font-size: 12px;
@@ -255,9 +258,9 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   padding-left: 16px !important;
   padding-right: 16px !important;
 }
-/* Logga-knappen ligger fast ovanför bottenmenyn (ca 58 px hög, 18 px från
-   kanten). Loggvyn får motsvarande luft i botten. */
-.log-btn {
+/* Logga-knappen och raden om väntande pass ligger fast ovanför bottenmenyn
+   (ca 58 px hög, 18 px från kanten). Loggvyn får motsvarande luft i botten. */
+.log-dock {
   position: fixed;
   left: 16px;
   right: 16px;
@@ -265,17 +268,24 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   max-width: 408px;
   margin: 0 auto;
   z-index: 35;
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.log-dock:has(.queue-row:not(.hidden)) { background: var(--surface-raised); }
+.log-btn {
+  display: block;
+  width: 100%;
   padding: 16px;
   font-size: 15.5px;
   border-radius: 12px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 .log-btn:disabled {
   opacity: 1;
   background: var(--surface-high);
-  color: var(--text-muted);
+  color: var(--text);
 }
 #viewLog { padding-bottom: 84px; }
+#viewLog:has(.queue-row:not(.hidden)) { padding-bottom: 150px; }
 .text-btn {
   background: none;
   border: none;
@@ -366,6 +376,8 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   cursor: pointer;
   min-height: 40px;
 }
+/* Strecket visar valt läge även i solljus, där ytornas skillnad inte syns */
+.mode-btn.active, .date-chip.active, .medal-btn.active { box-shadow: inset 0 -3px 0 var(--text); }
 .mode-btn.active { background: var(--surface-high); color: var(--text); }
 #otherActivityBlock { margin-top: 12px; }
 
@@ -619,22 +631,16 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
 .inapp-card { width: 100%; max-width: 360px; text-align: left; }
 
 /* ---------- Kö och senaste ---------- */
-.queue-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--brass);
+.queue-row { padding: 10px 16px 11px; }
+.queue-title, .queue-status { display: block; line-height: 1.35; }
+.queue-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.queue-row::before {
-  content: "";
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--brass);
-}
+.queue-status { font-size: 13px; color: var(--text-secondary); margin-top: 1px; }
 
 /* ---------- Resultat och medalj ---------- */
 #resultBlock { display: flex; flex-direction: column; gap: 10px; }
@@ -704,6 +710,9 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   margin: 0 6px;
 }
 .recent-item:active { background: var(--surface-raised); }
+.recent-item--waiting { cursor: default; }
+.recent-item--waiting:active { background: none; }
+.recent-waiting { font-size: 13px; font-weight: 600; margin-top: 3px; color: var(--brass); }
 .recent-date {
   font-size: 13px;
   color: var(--text-secondary);
