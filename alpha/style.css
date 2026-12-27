@@ -269,8 +269,9 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   margin: 0 auto;
   z-index: 35;
 }
-/* Täckande yta bakom knapp och meny: radernas stora text ska inte synas i
-   mellanrummen. Överkanten tonar ut som under toppfältet. */
+/* Täckande yta bakom knappen och ned till menyns överkant: radernas stora text
+   ska inte synas i mellanrummet. Under menyn tar den slut, så att glaset har
+   något att släppa igenom. Överkanten tonar ut som under toppfältet. */
 .log-dock::before {
   content: '';
   position: absolute;
@@ -278,7 +279,7 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   top: -26px;
   left: calc(50% - 50vw);
   right: calc(50% - 50vw);
-  bottom: calc(-92px - env(safe-area-inset-bottom, 0px));
+  bottom: -14px;
   background: linear-gradient(transparent, var(--bg) 18px);
   pointer-events: none;
 }
@@ -1345,6 +1346,43 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
   border-color: var(--danger);
 }
 
+/* ---------- Ny version ---------- */
+.update-bar {
+  position: fixed;
+  top: calc(56px + env(safe-area-inset-top, 0px));
+  left: 16px;
+  right: 16px;
+  max-width: 408px;
+  margin: 0 auto;
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 4px 0 16px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--card-radius);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  font-size: 14px;
+  font-weight: 600;
+}
+.update-bar button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  color: var(--brass);
+  font: inherit;
+  cursor: pointer;
+}
+.update-bar--waiting { visibility: hidden; }
+/* Startsidan saknar toppfält, och sessionsraden ligger på samma plats */
+body:has(#signedOutView:not(.hidden)) .update-bar,
+body:has(#reauthBanner:not(.hidden)) .update-bar { display: none; }
+body:has(#updateBar:not(.hidden)) #appView { padding-top: 58px; }
+
 /* Raden täcker inte formuläret, eftersom den kan ligga kvar länge utan nät */
 body:has(#reauthBanner:not(.hidden)) #appView { padding-top: 58px; }
 
@@ -1365,7 +1403,7 @@ body:has(#reauthBanner:not(.hidden)) #appView { padding-top: 58px; }
 
 /* Glas används bara på det som svävar över rörligt innehåll */
 @media (prefers-reduced-transparency: reduce) {
-  .bottom-nav, .toast, .reauth-banner {
+  .bottom-nav, .toast, .reauth-banner, .update-bar {
     background: var(--glass-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

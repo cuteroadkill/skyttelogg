@@ -208,9 +208,11 @@ appen anses färdig.
 faktiskt sparades; en redigering i fel gren ger inget felmeddelande.
 
 Service workern håller en hel version i taget och appen startar alltid från
-den. Några sekunder efter start jämförs `version.js` med servern. Är den ny
-hämtas alla filer på en gång och används **nästa gång appen öppnas**. Går
-någon fil inte att hämta ligger den gamla versionen kvar.
+den. Några sekunder efter start, och när appen tas fram igen (högst en gång i
+timmen), jämförs `version.js` med servern. Är den ny hämtas alla filer på en
+gång. Sedan visas raden **Ny version finns · Starta om**, och utan tryck
+används den nya versionen nästa gång appen öppnas. Raden visas inte medan ett
+pass fylls i. Går någon fil inte att hämta ligger den gamla versionen kvar.
 
 ## Köra en helt egen, fristående kopia
 
@@ -246,7 +248,8 @@ eller `PICKER_API_KEY`, även om de ser kompletta ut.
 - **"This app cannot be installed"**: `manifest.json` hittar inte ikonerna —
   se GitHub Pages punkt 1.
 - **En uppdatering syns inte**: jämför versionen längst ned i Meny med den
-  som laddades upp. Stäng alla flikar med appen och öppna igen.
+  som laddades upp. Tryck på **Starta om** om raden visas, annars stäng alla
+  flikar med appen och öppna igen.
 
 ## Kända begränsningar
 

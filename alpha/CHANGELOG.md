@@ -6,6 +6,12 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.11 · december 2026
+
+- 🔄 **Ny version? Appen säger till** – när en uppdatering är hämtad visas en
+  rad överst. Tryck på "Starta om" för att få den direkt.
+- 🎨 Menyn längst ned är genomskinlig igen i Logga.
+
 ## 26.12.10 · december 2026
 
 - 🎯 **Ny loggvy** – passet du fyller i ser ut som raderna i ditt ark, i stor
