@@ -201,13 +201,17 @@
           <button id="logBtn" class="btn btn-primary log-btn" disabled>Välj vapen för att logga</button>
         </div>
 
-        <!-- Senaste loggningar -->
-        <div class="section-row section-row--spaced">
-          <h2 class="section-title">Senaste</h2>
-          <button id="refreshBtn" class="text-btn">Uppdatera</button>
-        </div>
-        <div id="recentList" class="card-list">
-          <p class="muted small">Laddar...</p>
+        <!-- Senaste loggningar. Göms medan ett pass fylls i. -->
+        <div id="recentBlock" class="recent-block">
+          <div class="recent-inner">
+            <div class="section-row section-row--spaced">
+              <h2 class="section-title">Senaste</h2>
+              <button id="refreshBtn" class="text-btn">Uppdatera</button>
+            </div>
+            <div id="recentList" class="card-list">
+              <p class="muted small">Laddar...</p>
+            </div>
+          </div>
         </div>
       </section>
 
