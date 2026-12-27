@@ -319,7 +319,6 @@ body:has(#splash:not(.hidden)) .topbar { display: none; }
 
 /* ---------- Fält ---------- */
 .field-group { margin-bottom: 12px; }
-.field-group--last { margin-bottom: 0; }
 .field-group label {
   display: block;
   font-size: 12px;
