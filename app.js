@@ -704,6 +704,7 @@ function wireStaticEvents() {
     btn.addEventListener("click", () => { setMode(btn.dataset.mode); closeLine(); });
   });
   document.getElementById("activityTypeInput").addEventListener("input", updateLogButton);
+  document.getElementById("noteInput").addEventListener("input", updateRecentBlock);
 
   // Raderna i formuläret
   document.getElementById("dateLineBtn").addEventListener("click", () => toggleLine(document.getElementById("dateLine")));
@@ -856,6 +857,7 @@ function setView(view) {
     else btn.removeAttribute("aria-current");
   });
   window.scrollTo(0, 0);
+  document.getElementById("viewLog").style.minHeight = ""; // se updateRecentBlock
   if (view === "calendar") loadCalendar();
   if (view === "stats") loadStats();
   if (view === "menu") { updateMenuMeta(); updateNewsBadge(); }
@@ -2367,6 +2369,7 @@ function setLogDate(kind, iso) {
     btn.classList.toggle("active", kind === k);
     btn.setAttribute("aria-pressed", kind === k ? "true" : "false");
   });
+  updateRecentBlock();
 }
 
 function weekdayName(iso) {
@@ -2379,6 +2382,23 @@ function weekdayName(iso) {
 function formStarted() {
   return weaponLines.length > 0 ||
     ["noteInput", "activityTypeInput"].some(id => document.getElementById(id).value.trim());
+}
+
+// Senaste göms medan ett pass fylls i, så att formuläret får skärmen för sig
+// själv. Typ och datum räknas också som ifyllda här, men inte i formStarted:
+// där avgör svaret vilket datum passet får efter midnatt.
+function updateRecentBlock() {
+  const away = formStarted() || currentMode !== "training" ||
+    document.getElementById("dateInput").value !== todayLocalStr();
+  const block = document.getElementById("recentBlock");
+  if (block.classList.contains("recent-block--away") === away) return;
+  // Utan listan blir sidan kortare. Är den scrollad behåller vyn den höjd som
+  // behövs, annars flyttar sig formuläret under fingret.
+  const view = document.getElementById("viewLog");
+  const below = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+  view.style.minHeight = away && currentView === "log" && window.scrollY > 0
+    ? `${view.offsetHeight - below}px` : "";
+  block.classList.toggle("recent-block--away", away);
 }
 
 // Appen kan ligga öppen i bakgrunden över midnatt. Då får raden inte säga Idag
@@ -2650,6 +2670,7 @@ function updateLogButton() {
   }
   document.getElementById("resultBlocked").classList.toggle("hidden",
     currentMode !== "competition" || resultColumnsFree || weaponLines.length === 0);
+  updateRecentBlock();
   document.dispatchEvent(new Event("formchange")); // update.js
 }
 

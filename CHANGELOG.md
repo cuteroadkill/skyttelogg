@@ -6,6 +6,11 @@ fått, från första versionen till idag.
 
 ---
 
+## 26.12.13 · december 2026
+
+- 🎯 **Lugnare när du loggar** – listan Senaste göms medan du fyller i ett pass
+  och kommer tillbaka när passet är loggat.
+
 ## 26.12.12 · december 2026
 
 - ☀️ **Solläge** – svartvitt med tjockare linjer, för dig som skjuter ute i
